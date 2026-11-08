@@ -1,0 +1,30 @@
+export const categories = [
+    {
+        id: 'little digital worlds',
+        number: '01',
+        description: 'websites, games, and other things that live on a screen.',
+        color: '#a9ddd7',
+        region: [-1.75, 0.31, -2.85],
+        label: [-2.0, 2.8, -2.55],
+        radius: [2.05, 1.2],
+    },
+    {
+        id: 'true tinkering',
+        number: '02',
+        description: 'a little code, a little circuitry, and a lot of figuring it out.',
+        color: '#e2bd83',
+        region: [3.65, 0.31, -2.85],
+        label: [3.9, 2.7, -2.5],
+        radius: [1.7, 1.15],
+    },
+    {
+        id: 'sawdust & stitches',
+        number: '03',
+        description: 'wood, thread, fabric, and the pleasure of making by hand.',
+        color: '#c9d99b',
+        region: [-3.55, 0.31, 1.12],
+        label: [-3.6, 1.5, 1.4],
+        radius: [1.9, 1.45],
+        secondRegion: [4.85, 0.31, 1.19],
+    },
+];

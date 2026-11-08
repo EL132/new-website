@@ -1,0 +1,47 @@
+{
+  "asset": "pine_sapling_small",
+  "source": "https://polyhaven.com/a/pine_sapling_small",
+  "license": "CC0",
+  "files": {
+    "include": {
+      "textures/pine_sapling_small_twig_arm_1k.jpg": {
+        "size": 394056,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_twig_arm_1k.jpg",
+        "md5": "b5062030fc42ec7bd12eb3f052054104"
+      },
+      "textures/pine_sapling_small_twig_diff_1k.jpg": {
+        "size": 477942,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_twig_diff_1k.jpg",
+        "md5": "dacc918bb421968e9ccc1956d78a2dbe"
+      },
+      "textures/pine_sapling_small_bark_nor_gl_1k.jpg": {
+        "size": 1016849,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_bark_nor_gl_1k.jpg",
+        "md5": "bb6e3a6eea777d992cef48fabfdc538c"
+      },
+      "pine_sapling_small.bin": {
+        "size": 17771796,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/pine_sapling_small/pine_sapling_small.bin",
+        "md5": "76dd1802d8de128c812f2e124a258b35"
+      },
+      "textures/pine_sapling_small_bark_diff_1k.jpg": {
+        "size": 725265,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_bark_diff_1k.jpg",
+        "md5": "7d3a558ed614c7e75594c7be3bf80311"
+      },
+      "textures/pine_sapling_small_bark_arm_1k.jpg": {
+        "size": 801278,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_bark_arm_1k.jpg",
+        "md5": "21d1abd15e40951825a4f3da110b20ea"
+      },
+      "textures/pine_sapling_small_twig_nor_gl_1k.jpg": {
+        "size": 692711,
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/pine_sapling_small/pine_sapling_small_twig_nor_gl_1k.jpg",
+        "md5": "eebc5a81f8f6231d8e18ec4ad7292798"
+      }
+    },
+    "size": 11442,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/pine_sapling_small/pine_sapling_small_1k.gltf",
+    "md5": "237a7672645631550ae571743aa9f55b"
+  }
+}

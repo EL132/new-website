@@ -173,15 +173,6 @@ function Home() {
                             </Link>
                         </li>
                     </ul>
-                    <Link
-                        className={styles.birthdayButton}
-                        to="/birthday"
-                        data-umami-event="navigation-click"
-                        data-umami-event-destination="/birthday"
-                        data-umami-event-element="birthday"
-                    >
-                        mason? birthday?
-                    </Link>
                 </div>
             </div>
 

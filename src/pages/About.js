@@ -161,7 +161,7 @@ function About() {
             <p className={styles.aboutIntro}>
                 heyo :) i'd be smiling if i knew you were here (maybe i do...) - that's so cool that you are! anywho, 
                 my name is elias and i'm an artist, engineer, and friend - as the home page says ;)
-                i'm just starting out life - i'll be in the bay area starting sept 2026 as an associate product manager with google. 
+                i'm just starting out life - i've been in the bay since august 2026 as an associate product manager with google.
                 there's so much i could say, but i'll leave it at that for now - please reach out to me via <a
                     href="https://www.linkedin.com/in/elias-lind/overlay/contact-info/"
                     data-umami-event="outbound-link-click"
@@ -215,10 +215,10 @@ function About() {
                         data-umami-event-destination="resume"
                         data-umami-event-context="about-professional"
                     >Resume</a>.
-                    I want to make a positive impact on spaces I care about: education and public transporation. To do so, I explored different types of work, companies, and parts of the world when possible. I found that I care less about the type of work and more about what I'm working towards. 
+                    i want to make a positive impact on spaces i care about: education and public transportation. to do so, i explored different types of work, companies, and parts of the world when possible. i found that i care less about the type of work and more about what i'm working towards.
                     <br></br>
                     <br></br>
-                    I graduated from Georgia Tech in 2026 with a Bachelor's degree in Computer Science. 
+                    i graduated from georgia tech in 2026 with a bachelor's degree in computer science.
                 </p>
 
                 <WorkTimeline />

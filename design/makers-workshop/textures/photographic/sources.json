@@ -1,0 +1,128 @@
+[
+  {
+    "asset": "wood_table",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_table/wood_table_diff_2k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "wood_table",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table/wood_table_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "wood_table",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table/wood_table_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "wood_table_001",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_table_001/wood_table_001_diff_2k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_001_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "wood_table_001",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_001_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "wood_table_001",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_table_001/wood_table_001_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/wood_table_001_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "pine_bark",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pine_bark/pine_bark_diff_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/pine_bark_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "pine_bark",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pine_bark/pine_bark_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/pine_bark_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "pine_bark",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/pine_bark/pine_bark_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/pine_bark_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "forest_ground_05",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_05/forest_ground_05_diff_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_ground_05_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "forest_ground_05",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_05/forest_ground_05_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_ground_05_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "forest_ground_05",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_05/forest_ground_05_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_ground_05_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_02",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/oak_veneer_02/oak_veneer_02_diff_2k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_02_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_02",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_02/oak_veneer_02_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_02_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_02",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_02/oak_veneer_02_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_02_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_03",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/oak_veneer_03/oak_veneer_03_diff_2k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_03_basecolor.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_03",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_03/oak_veneer_03_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_03_normal.jpg",
+    "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "oak_veneer_03",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_03/oak_veneer_03_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/oak_veneer_03_roughness.jpg",
+    "license": "CC0 / Poly Haven"
+  }
+]
