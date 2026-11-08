@@ -5,6 +5,7 @@ function HomeNav({ variant = 'default' }) {
     const variantClassName = {
         travel: styles.travelNav,
         dark: styles.darkNav,
+        workshop: styles.workshopNav,
     }[variant];
     const navClassName = variantClassName
         ? `${styles.homeNav} ${variantClassName}`

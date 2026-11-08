@@ -1,0 +1,116 @@
+{
+  "scenes": [
+    "00 \u00b7 interactive workspaces \u00b7 overview",
+    "01 \u00b7 hardware \u00b7 edit at local origin",
+    "02 \u00b7 craft \u00b7 edit at local origin"
+  ],
+  "meshes": 104,
+  "images": [
+    {
+      "name": "craft :: Image_0",
+      "packed": true,
+      "size": [
+        128,
+        128
+      ]
+    },
+    {
+      "name": "craft :: Image_1",
+      "packed": true,
+      "size": [
+        768,
+        1024
+      ]
+    },
+    {
+      "name": "craft :: Image_2",
+      "packed": true,
+      "size": [
+        1920,
+        2560
+      ]
+    },
+    {
+      "name": "craft :: Image_3",
+      "packed": true,
+      "size": [
+        1920,
+        2560
+      ]
+    },
+    {
+      "name": "craft :: Image_4",
+      "packed": true,
+      "size": [
+        192,
+        320
+      ]
+    },
+    {
+      "name": "hardware :: Image_0",
+      "packed": true,
+      "size": [
+        1536,
+        960
+      ]
+    },
+    {
+      "name": "hardware :: Image_1",
+      "packed": true,
+      "size": [
+        512,
+        512
+      ]
+    },
+    {
+      "name": "hardware :: Image_2",
+      "packed": true,
+      "size": [
+        1024,
+        200
+      ]
+    },
+    {
+      "name": "hardware :: Image_3",
+      "packed": true,
+      "size": [
+        640,
+        200
+      ]
+    },
+    {
+      "name": "hardware :: Image_4",
+      "packed": true,
+      "size": [
+        1024,
+        256
+      ]
+    },
+    {
+      "name": "hardware :: Image_5",
+      "packed": true,
+      "size": [
+        1024,
+        256
+      ]
+    },
+    {
+      "name": "hardware :: Image_6",
+      "packed": true,
+      "size": [
+        2048,
+        2328
+      ]
+    }
+  ],
+  "named_parts": [
+    "hardware :: 01 \u00b7 base panel",
+    "hardware :: 02 \u00b7 back panel",
+    "hardware :: 03 \u00b7 door + illuminated windows",
+    "hardware :: 04 \u00b7 opposite side panel",
+    "hardware :: 05 \u00b7 finger-jointed top",
+    "hardware :: 06 \u00b7 controller + microphone",
+    "hardware :: 07 \u00b7 front panel + buttons",
+    "hardware :: 08 \u00b7 16 \u00d7 2 character display"
+  ]
+}

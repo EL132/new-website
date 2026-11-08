@@ -224,15 +224,59 @@ def build_hoodie(collection, x, y, z, cloth_material, cream_material):
     return made
 
 
-def build_pine(collection, x, y, height, radius, materials, seed=0, density=1.0):
-    """Create an irregular pine as two editable meshes, with no conical tiers.
+# Shared normalized mesh archetypes keep the authored forest light in the browser.
+_PINE_ARCHETYPES = {}
+_PINE_NEEDLE_MATERIALS = {}
 
-    materials may be {'bark': material, 'needles': [dark, mid, light]} or a list
-    [bark, dark, mid, light]. Exactly 3,894 tapered needles / 11,682 leaf triangles
-    per tree at density=1.0; density=.35 uses 1,298 needles for distant trees.
-    Ten full and twenty-six distant trees use 72,688 needles in total.
-    Foliage includes curved spray twigs, thin pointed needles, and elongated
-    lobed bough cores that give the pine a dense mature canopy at a distance.
+
+def _pine_needle_materials(sources):
+    """Fine real-time normal detail, packed into the blend and GLB, no downloads."""
+    key=tuple(m.name_full for m in sources)
+    if key in _PINE_NEEDLE_MATERIALS:return _PINE_NEEDLE_MATERIALS[key]
+    import numpy as np
+    size=512;rng=np.random.default_rng(9241);height=np.zeros((size,size),dtype=np.float32)
+    # Rounded tiny needles point toward each bough's outer fringe, with mild splay.
+    for k in range(1650):
+        cx=rng.uniform(0,size);cy=rng.uniform(0,size);angle=rng.uniform(-.58,.58)
+        length=rng.uniform(4,14);dx=math.sin(angle)*length;dy=math.cos(angle)*length
+        width=rng.uniform(.42,.85);extent=length+3
+        xs=np.arange(math.floor(cx-extent),math.ceil(cx+extent)+1)
+        ys=np.arange(math.floor(cy-extent),math.ceil(cy+extent)+1)
+        xx,yy=np.meshgrid(xs,ys);rx=xx-cx;ry=yy-cy
+        tt=np.clip((rx*dx+ry*dy)/(length*length),0,1)
+        dist=(rx-dx*tt)**2+(ry-dy*tt)**2
+        needle=np.exp(-dist/(width*width))*np.sin(tt*math.pi)**.6*rng.uniform(.11,.22)
+        height[np.ix_(ys%size,xs%size)]+=needle.astype(np.float32)
+    gx=(np.roll(height,-1,1)-np.roll(height,1,1))*1.5
+    gy=(np.roll(height,-1,0)-np.roll(height,1,0))*1.5
+    normal=np.stack((-gx,-gy,np.ones_like(height)),axis=-1);normal/=np.sqrt((normal*normal).sum(axis=-1,keepdims=True))
+    rgba=np.ones((size,size,4),dtype=np.float32);rgba[:,:,:3]=normal*.5+.5
+    image=bpy.data.images.new('pine · packed fine needle relief',width=size,height=size,alpha=False)
+    image.colorspace_settings.name='Non-Color';image.pixels.foreach_set(rgba.ravel());image.pack()
+    detailed=[]
+    for source in sources:
+        mat=source.copy();mat.name=source.name+' · soft needle detail';mat.use_nodes=True
+        bsdf=mat.node_tree.nodes.get('Principled BSDF')
+        if bsdf:
+            bsdf.inputs['Roughness'].default_value=.87
+            tex=mat.node_tree.nodes.new('ShaderNodeTexImage');tex.image=image;tex.label='Fine radial needle relief'
+            normalnode=mat.node_tree.nodes.new('ShaderNodeNormalMap');normalnode.inputs['Strength'].default_value=.85
+            mat.node_tree.links.new(tex.outputs['Color'],normalnode.inputs['Color'])
+            mat.node_tree.links.new(normalnode.outputs['Normal'],bsdf.inputs['Normal'])
+        detailed.append(mat)
+    _PINE_NEEDLE_MATERIALS[key]=detailed
+    return detailed
+
+
+def build_pine(collection, x, y, height, radius, materials, seed=0, density=1.0, instance=True):
+    """Create a soft animated-film conifer with layered, scalloped branch fans.
+
+    API remains compatible with the earlier helper. `density` is accepted for
+    compatibility; this version uses a fixed efficient canopy instead of loose
+    individual needles. Five normalized archetypes are shared by all instances.
+    Return [trunk_and_roots, layered_needle_canopy]. About 12,500 triangles/tree;
+    26 visible trees use about 325k triangles. Set instance=False for independent mesh data. Base is z=-.24, top z=height-.24.
+    Recommended radius is .28-.32 * height for the supplied mature-pine reference.
     """
     if isinstance(materials,dict):
         bark=materials.get('bark',materials.get('trunk'))
@@ -241,150 +285,138 @@ def build_pine(collection, x, y, height, radius, materials, seed=0, density=1.0)
     else:
         bark=materials[0];foliage=list(materials[1:])
     if bark is None or not foliage or foliage[0] is None:
-        raise ValueError('build_pine requires a bark material and at least one needle material')
-    rng=random.Random(seed);wood_v=[];wood_f=[];wood_uv=[];leaf_v=[];leaf_f=[];leaf_m=[]
-    density=max(.15,min(1.0,float(density)))
-    regular_count=max(4,round(24*density));tip_count=max(4,round(18*density))
-    counts={"needles":0,"cores":0}
-    core_sides=8 if density>.7 else 6
-    base=Vector((x,y,-.24));scale=height/7
-    lean=Vector((rng.uniform(-.10,.10),rng.uniform(-.10,.10),0))*height*.10
-    def trunk(t):
-        return base+Vector((lean.x*t*t,lean.y*t*t,(height+.24)*t))
-    def tube(points,radii,sides=6):
-        off=len(wood_v)
-        for j,p in enumerate(points):
-            tan=(points[min(j+1,len(points)-1)]-points[max(j-1,0)]).normalized()
-            axis=tan.cross(Vector((0,0,1)))
-            if axis.length<.01:axis=Vector((1,0,0))
-            axis.normalize();other=tan.cross(axis).normalized()
-            for i in range(sides):
-                a=2*_PI*i/sides
-                rr=radii[j]*(1+.045*math.sin(i*3.1+j*.7))
-                q=p+rr*(axis*math.cos(a)+other*math.sin(a))
-                wood_v.append(tuple(q));wood_uv.append((i/sides,j/max(1,len(points)-1)))
-        for j in range(len(points)-1):
-            for i in range(sides):
-                a=off+j*sides+i;b=off+j*sides+(i+1)%sides
+        raise ValueError('build_pine requires bark and needle materials')
+    foliage=_pine_needle_materials(foliage)
+    archetype=int(seed)%5
+    key=(archetype,bark.name_full,tuple(m.name_full for m in foliage))
+    cached=_PINE_ARCHETYPES.get(key)
+    if cached is None:
+        rng=random.Random(6613+archetype*2197)
+        wood_v=[];wood_f=[];wood_uv=[];leaf_v=[];leaf_f=[];leaf_m=[];leaf_uv=[]
+        def trunk_center(t):
+            return Vector((.022*math.sin(t*2.4+archetype)*t,.018*math.sin(t*3.1+archetype*.7)*t,t))
+        # A strong gently irregular trunk has a modeled root flare, not a pole.
+        zs=[0,.012,.03,.06,.105,.19,.31,.45,.60,.75,.88,.985]
+        sides=12
+        for j,t in enumerate(zs):
+            center=trunk_center(t)
+            rr=.108*(1-t)**.72+.012+.095*math.exp(-t/.034)
+            for k in range(sides):
+                a=2*_PI*k/sides
+                lobe=1+.11*math.sin(a*5+.2)+.19*math.cos(a*6+.4)*math.exp(-t/.07)
+                p=center+Vector((math.cos(a)*rr*lobe,math.sin(a)*rr*lobe,0))
+                wood_v.append(tuple(p));wood_uv.append((k/sides,t*3.5))
+        for j in range(len(zs)-1):
+            for k in range(sides):
+                nk=(k+1)%sides;a=j*sides+k;b=j*sides+nk
                 wood_f.append((a,b,b+sides,a+sides))
-        wood_f.append(tuple(off+i for i in reversed(range(sides))))
-        wood_f.append(tuple(off+(len(points)-1)*sides+i for i in range(sides)))
-    trunkpts=[trunk(i/18) for i in range(19)]
-    trunk_r=max(.065,radius*.105)
-    tube(trunkpts,[trunk_r*(1-i/19)**1.1+.006 for i in range(19)],12)
-    def needle(root,direction,length,width,index):
-        counts["needles"]+=1
-        direct=direction.normalized()
-        axis=direct.cross(Vector((0,0,1)))
-        if axis.length<.01:axis=Vector((1,0,0))
-        axis.normalize()
-        # Every needle's broad face has its own twist, so sprays catch soft light.
-        angle=rng.uniform(0,2*_PI);other=direct.cross(axis).normalized()
-        axis=(axis*math.cos(angle)+other*math.sin(angle)).normalized()
-        bend=other*length*rng.uniform(.035,.12)
-        mid=root+direct*length*.48+bend
-        tip=root+direct*length+bend*.6
-        o=len(leaf_v)
-        leaf_v.extend([tuple(root-axis*width*.16),tuple(root+axis*width*.16),tuple(mid-axis*width*.5),tuple(mid+axis*width*.5),tuple(tip)])
-        leaf_f.extend([(o,o+1,o+3,o+2),(o+2,o+3,o+4)])
-        leaf_m.extend([index,index])
-    def bough_core(center,direction,half_length,half_width,half_height,index):
-        # Dense needles have an underlying needle mass: narrow lobed forms which
-        # follow a bough, never a rotational tier or a broadleaf balloon.
-        counts["cores"]+=1
-        along=direction.normalized();side=along.cross(Vector((0,0,1)))
-        if side.length<.01:side=Vector((1,0,0))
-        side.normalize();up=side.cross(along).normalized()
-        offset=len(leaf_v);rings=5;phase=rng.uniform(0,6.28318)
-        bend=side*rng.uniform(-.045,.045)*scale+up*rng.uniform(.005,.025)*scale
-        leaf_v.append(tuple(center-along*half_length))
-        for r in range(1,rings+1):
-            tt=r/(rings+1);profile=math.sin(_PI*tt)**.68*(1.07-.15*tt)
-            path=center+along*((tt*2-1)*half_length)+bend*math.sin(tt*_PI)
-            for k in range(core_sides):
-                angle=k*2*_PI/core_sides
-                # Local lobes and uneven ring sizes create a soft pine spray edge.
-                lobe=1+.13*math.sin(angle*3+phase+tt*4)+.07*math.sin(angle*5-phase+tt*8)
-                point=path+side*(math.cos(angle)*half_width*profile*lobe)+up*(math.sin(angle)*half_height*profile*lobe)
-                leaf_v.append(tuple(point))
-        tip=len(leaf_v);leaf_v.append(tuple(center+along*half_length+bend*.1))
-        for k in range(core_sides):
-            nk=(k+1)%core_sides
-            leaf_f.append((offset,offset+1+k,offset+1+nk));leaf_m.append(index)
-        for r in range(rings-1):
-            a=offset+1+r*core_sides;b=a+core_sides
-            for k in range(core_sides):
-                nk=(k+1)%core_sides
-                leaf_f.append((a+k,b+k,b+nk,a+nk));leaf_m.append(index)
-        last=offset+1+(rings-1)*core_sides
-        for k in range(core_sides):
-            nk=(k+1)%core_sides
-            leaf_f.append((last+k,tip,last+nk));leaf_m.append(index)
-    def spray(start,end,branch_direction,count=24):
-        twig=end-start;length=twig.length
-        middle=start+twig*.53+Vector((0,0,-.025*scale))
-        tube([start,middle,end],[.008*scale,.005*scale,.0018*scale],5)
-        direction=twig.normalized();side=direction.cross(Vector((0,0,1)))
-        if side.length<.01:side=Vector((1,0,0))
-        side.normalize()
-        for k in range(count):
-            t=.22+.78*(k/(count-1));root=start+twig*t
-            # Radial needle fascicles make rounded, airy bottle-brush bough tufts.
-            azimuth=k*2.39996+rng.uniform(-.30,.30)
-            other=direction.cross(side).normalized()
-            spread=rng.uniform(.54,.95)
-            d=direction*rng.uniform(.44,.85)+(side*math.cos(azimuth)+other*math.sin(azimuth))*spread+Vector((0,0,.12))
-            lengthn=rng.uniform(.17,.29)*scale*(.88+.22*t)
-            widthn=rng.uniform(.015,.025)*scale
-            index=rng.choices(range(len(foliage)),weights=([5,3,1][:len(foliage)] if len(foliage)<=3 else None))[0]
-            needle(root,d,lengthn,widthn,index)
-    # Spiral branch placement and varied droop break any continuous layered crown.
-    branch_count=27
-    for j in range(branch_count):
-        t=.23+.69*((j+.35)/branch_count)**.91+rng.uniform(-.011,.011)
-        a=j*2.39996+rng.uniform(-.28,.28)
-        radial=Vector((math.cos(a),math.sin(a),0));lateral=Vector((-math.sin(a),math.cos(a),0))
-        envelope=(1-(t-.20)/.83)**.72
-        reach=radius*envelope*rng.uniform(.78,1.17)
-        p=trunk(t)
-        mid=p+radial*(reach*.52)+lateral*rng.uniform(-.04,.04)*radius+Vector((0,0,-reach*rng.uniform(.055,.13)))
-        end=p+radial*reach+lateral*rng.uniform(-.10,.10)*radius+Vector((0,0,reach*rng.uniform(-.02,.15)))
-        tube([p,mid,end],[.023*scale*envelope+.006,.012*scale*envelope+.003,.0025*scale],6)
-        # Three overlapping elongated masses fill the needles into a mature bough.
-        # Flattened, tapered, slightly lobed surfaces keep the silhouette coniferous.
-        for c,tt in enumerate((.42,.70,.94)):
-            cp=p*(1-tt)+end*tt+lateral*((-1 if c%2 else 1)*reach*.075)
-            cp.z-=reach*.075*math.sin(tt*_PI)
-            direction=radial+lateral*rng.uniform(-.20,.20)+Vector((0,0,rng.uniform(.04,.16)))
-            hl=(reach*.25+.105*scale)*rng.uniform(.91,1.09)
-            hw=(reach*.125+.065*scale)*rng.uniform(.88,1.08)
-            hh=(reach*.082+.044*scale)*rng.uniform(.87,1.08)
-            color=0 if len(foliage)==1 or rng.random()<.67 else 1
-            bough_core(cp,direction,hl,hw,hh,color)
-        # Each open bough also has five independent detailed twig sprays.
-        for k in range(5):
-            tt=.25+.15*k
-            center=(p*(1-tt)+end*tt)
-            center.z-=reach*.08*math.sin(tt*_PI)
-            handed=-1 if k%2 else 1
-            reach2=reach*rng.uniform(.21,.33)*(1-.42*tt)+.10*scale
-            twig_end=center+radial*(reach2*.40)+lateral*handed*reach2+Vector((0,0,rng.uniform(.04,.13)*scale))
-            spray(center,twig_end,radial,regular_count)
-        # Forward tuft softens the bare branch tip.
-        spray(end-radial*.10*scale,end+radial*.12*scale+Vector((0,0,.035*scale)),radial,tip_count)
-    # A narrow, irregular leader has several small radial needle sprays.
-    for j in range(7):
-        t=.85+j*.021
-        p=trunk(t);a=j*2.42+rng.uniform(-.2,.2)
-        d=Vector((math.cos(a),math.sin(a),rng.uniform(.45,.85))).normalized()
-        end=p+d*(.18*scale*(1-.065*j))
-        spray(p,end,d,regular_count)
-    stem=_mesh(collection,f'pine {seed:03d} · tapered trunk and branching twigs',wood_v,wood_f,bark,wood_uv)
-    leaves=_mesh(collection,f'pine {seed:03d} · fine irregular needle boughs',leaf_v,leaf_f,foliage[0])
-    for m in foliage[1:]:leaves.data.materials.append(m)
-    for p,index in zip(leaves.data.polygons,leaf_m):p.material_index=index
-    leaves['needle_count']=counts["needles"]
-    leaves['bough_core_count']=counts["cores"]
-    leaves['geometry_note']='Irregular twig sprays over lobed elongated bough cores; five-vertex tapered needles; no cone tiers'
-    stem['asset']='Procedural natural pine';leaves['asset']='Procedural natural pine'
-    return [stem,leaves]
+        wood_f.append(tuple(reversed(range(sides))))
+        wood_f.append(tuple((len(zs)-1)*sides+k for k in range(sides)))
+        # Seven raised buttress roots taper and turn into the ground organically.
+        for root in range(7):
+            angle=2*_PI*root/7+rng.uniform(-.17,.17)
+            radial=Vector((math.cos(angle),math.sin(angle),0));side=Vector((-math.sin(angle),math.cos(angle),0))
+            length=rng.uniform(.33,.49);off=len(wood_v)
+            for j in range(4):
+                t=j/3
+                center=radial*(.075+length*t)+side*(.025*math.sin(t*_PI)*math.sin(root*2.3))
+                center.z=.003+.041*(1-t)**2
+                width=(.069*(1-t)**1.3+.0025);thick=.030*(1-t)**1.4+.0012
+                for k in range(6):
+                    a=2*_PI*k/6;p=center+side*(math.cos(a)*width)+Vector((0,0,math.sin(a)*thick))
+                    p.z=max(.001,p.z);wood_v.append(tuple(p));wood_uv.append((k/6,t))
+            for j in range(3):
+                for k in range(6):
+                    nk=(k+1)%6;a=off+j*6+k;b=off+j*6+nk
+                    wood_f.append((a,a+6,b+6,b))
+            wood_f.append(tuple(off+k for k in reversed(range(6))))
+            wood_f.append(tuple(off+18+k for k in range(6)))
+        def fan(angle,level,reach,spread,phase,tier):
+            # Each bough is a raised, softly cambered sheet with a closed shaded
+            # underside. Its outer edge has six long drooping, rounded fingers.
+            # Separate boughs overlap into soft tiers without rotational cones.
+            nu=32;nv=2;off=len(leaf_v);center=trunk_center(level)
+            def point(q,t):
+                theta=angle+q*spread*(.36+.64*t)
+                scallop=.055*math.cos(q*6*_PI+phase)+.018*math.sin(q*11*_PI+phase)
+                terminal=(.72+.28*max(0,1-q*q)**.62)*(1+scallop)
+                distance=.035+reach*t*terminal
+                zz=level+.076*math.sqrt(reach)*(1-t)**1.55-.026*reach*t*t
+                # The central rib lifts the fabric-like fan; multiple shallow
+                # grooves run toward the tips and give its surface needle flow.
+                zz+=.012*math.sqrt(reach)*(1-q*q)*math.sin(t*_PI)
+                zz+=.0042*math.sqrt(reach)*math.cos(q*6*_PI+phase+t*.8)*math.sin(t*_PI)
+                zz-=.009*reach*(.5+.5*math.cos(q*6*_PI+phase))*t**3
+                return center+Vector((math.cos(theta)*distance,math.sin(theta)*distance,zz-level))
+            for j in range(nv+1):
+                for i in range(nu+1):
+                    leaf_v.append(tuple(point(2*i/nu-1,j/nv)));leaf_uv.append((i/nu,j/nv))
+            # Color changes stay at the bough scale, like soft light on needle masses.
+            main=min(len(foliage)-1,1 if rng.random()<.73 else (2 if tier>5 else 0))
+            for j in range(nv):
+                for i in range(nu):
+                    a=off+j*(nu+1)+i
+                    leaf_f.append((a,a+nu+1,a+nu+2,a+1));leaf_m.append(main)
+            # A slightly dropped underside center closes the fan with a thin edge.
+            under=point(0,.42);under.z-=.020*math.sqrt(reach)
+            ci=len(leaf_v);leaf_v.append(tuple(under));leaf_uv.append((.5,.42))
+            boundary=[]
+            boundary.extend(off+i for i in range(nu+1))
+            boundary.extend(off+j*(nu+1)+nu for j in range(1,nv+1))
+            boundary.extend(off+nv*(nu+1)+i for i in range(nu-1,-1,-1))
+            boundary.extend(off+j*(nu+1) for j in range(nv-1,0,-1))
+            for i in range(len(boundary)):
+                leaf_f.append((ci,boundary[i],boundary[(i+1)%len(boundary)]));leaf_m.append(0)
+        # Eleven overlapping levels of five broad separate needle bough fans.
+        # Alternating phase, reach and height make the outline organic and scalloped.
+        for tier in range(11):
+            level=.235+tier*.0635+rng.uniform(-.006,.006)
+            envelope=max(.06,1-(level-.22)/.83)**.77
+            offset=tier*1.784+archetype*.31
+            for branch in range(5):
+                angle=offset+2*_PI*branch/5+rng.uniform(-.065,.065)
+                reach=envelope*rng.uniform(.94,1.075)
+                fan(angle,level+rng.uniform(-.007,.007),reach,rng.uniform(.57,.63),rng.uniform(-.22,.22),tier)
+        # Two small soft bough crowns continue the stepped foliage to the leader.
+        for miniature,(level,reach) in enumerate(((.908,.13),(.944,.065))):
+            for branch in range(3):
+                fan(archetype*.31+miniature*.7+branch*2*_PI/3,level,reach,.80,0,10)
+        # Only the final tiny growing needle tip is pointed; no long cone cap.
+        off=len(leaf_v);n=8
+        for j,(zz,rr) in enumerate([(.957,.032),(.977,.021),(.992,.008)]):
+            for k in range(n):
+                a=2*_PI*k/n;rad=rr*(1+.13*math.sin(k*2.4+archetype))
+                c=trunk_center(zz);leaf_v.append(tuple(c+Vector((rad*math.cos(a),rad*math.sin(a),0))));leaf_uv.append((k/n,j/3))
+        tip=len(leaf_v);leaf_v.append(tuple(trunk_center(1.005)));leaf_uv.append((.5,1))
+        for j in range(2):
+            for k in range(n):
+                nk=(k+1)%n;a=off+j*n+k;b=off+j*n+nk
+                leaf_f.append((a,b,b+n,a+n));leaf_m.append(min(1,len(foliage)-1))
+        for k in range(n):leaf_f.append((off+2*n+k,off+2*n+(k+1)%n,tip));leaf_m.append(min(1,len(foliage)-1))
+        def data_mesh(name,verts,faces,mats,indices=None,uvs=None):
+            data=bpy.data.meshes.new(name);data.from_pydata(verts,[],faces);data.update()
+            for mat in mats:data.materials.append(mat)
+            if indices:
+                for polygon,index in zip(data.polygons,indices):polygon.material_index=index
+            for polygon in data.polygons:polygon.use_smooth=True
+            if uvs:
+                uv=data.uv_layers.new(name='Surface UV')
+                for polygon in data.polygons:
+                    for li,vi in zip(polygon.loop_indices,polygon.vertices):uv.data[li].uv=uvs[vi]
+            # Recalculate each closed fan outward, including its shaded underside.
+            import bmesh
+            bm=bmesh.new();bm.from_mesh(data);bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(data);bm.free();data.update()
+            return data
+        trunk_data=data_mesh(f'pine archetype {archetype} · flared trunk and roots',wood_v,wood_f,[bark],uvs=wood_uv)
+        leaf_data=data_mesh(f'pine archetype {archetype} · layered scalloped needle fans',leaf_v,leaf_f,foliage,leaf_m,leaf_uv)
+        _PINE_ARCHETYPES[key]=(trunk_data,leaf_data)
+        cached=(trunk_data,leaf_data)
+    objects=[]
+    for label,data in zip(['brown trunk and organic roots','soft layered scalloped canopy'],cached):
+        obj=bpy.data.objects.new(f'pine {seed:03d} · '+label,data if instance else data.copy());collection.objects.link(obj)
+        obj.location=(x,y,-.24);obj.scale=(radius,radius,height)
+        obj.rotation_euler.z=(seed*.7829)% (2*_PI)
+        obj['asset']='Soft stylized mature pine';obj['shared_archetype']=archetype
+        obj['needle_count']=0;obj['bough_fan_count']=61;obj['geometry_note']='Overlapping cambered needle fans with drooping scalloped fingers, no oval leaf tufts'
+        objects.append(obj)
+    return objects

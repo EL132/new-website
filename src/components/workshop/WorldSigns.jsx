@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -24,10 +24,9 @@ function makeSignTexture(title) {
     return texture;
 }
 
-function Sign({ title, position, width, rotation = 0, onSelect, focused }) {
+function Sign({ title, position, width, rotation = 0, onSelect, focused, onHover }) {
     const { gl } = useThree();
     const texture = useMemo(() => makeSignTexture(title), [title]);
-    const [hovered, setHovered] = useState(false);
     const height = width / 6.4;
     const frame = useMemo(() => new RoundedBoxGeometry(width + 0.08, height + 0.08, 0.12, 3, 0.025), [width, height]);
     useEffect(() => () => texture.dispose(), [texture]);
@@ -37,8 +36,8 @@ function Sign({ title, position, width, rotation = 0, onSelect, focused }) {
         <group
             position={position}
             rotation={[0, rotation, 0]}
-            onPointerOver={event => { event.stopPropagation(); setHovered(true); gl.domElement.style.cursor = 'pointer'; }}
-            onPointerOut={() => { setHovered(false); gl.domElement.style.cursor = 'grab'; }}
+            onPointerOver={event => { event.stopPropagation(); onHover(title); gl.domElement.style.cursor = 'pointer'; }}
+            onPointerOut={() => { onHover(null); gl.domElement.style.cursor = 'grab'; }}
             onClick={event => { event.stopPropagation(); if (event.delta < 6) onSelect(); }}
         >
             <mesh geometry={frame} castShadow receiveShadow>
@@ -46,7 +45,7 @@ function Sign({ title, position, width, rotation = 0, onSelect, focused }) {
             </mesh>
             <mesh position={[0, 0, 0.064]}>
                 <planeGeometry args={[width, height]} />
-                <meshStandardMaterial map={texture} roughness={0.92} emissive="#d0af72" emissiveIntensity={hovered || focused ? 0.17 : 0} />
+                <meshStandardMaterial map={texture} roughness={0.92} emissive="#d0af72" emissiveIntensity={focused ? 0.17 : 0} />
             </mesh>
             {[-1, 1].map(side => (
                 <mesh key={side} position={[side * (width / 2 - 0.09), 0, 0.075]}>
@@ -58,19 +57,22 @@ function Sign({ title, position, width, rotation = 0, onSelect, focused }) {
     );
 }
 
-export default function WorldSigns({ onCategory, onHome, focusedTarget }) {
-    return (
-        <>
-            <Sign title={categories[0].id} position={[-1.75, 3.45, -3.12]} width={3.1} onSelect={() => onCategory(categories[0].id)} focused={focusedTarget === categories[0].id} />
-            <Sign title={categories[1].id} position={[3.65, 3.45, -3.12]} width={2.6} onSelect={() => onCategory(categories[1].id)} focused={focusedTarget === categories[1].id} />
-            <Sign title={categories[2].id} position={[-3.9, 1.12, 3.45]} width={2.8} onSelect={() => onCategory(categories[2].id)} focused={focusedTarget === categories[2].id} />
-            <group position={[-6.05, 0, 3.05]}>
-                <mesh castShadow position={[0, 0.91, 0]}>
-                    <boxGeometry args={[0.08, 1.8, 0.08]} />
-                    <meshStandardMaterial color="#725333" roughness={0.95} />
-                </mesh>
-                <Sign title="← home" position={[0, 1.65, 0]} width={1.3} rotation={-0.2} onSelect={onHome} focused={focusedTarget === 'home'} />
+export default function WorldSigns({ onCategory, activeArea, onHover }) {
+    return categories.map(category => {
+        const x = category.label[0];
+        const width = category.id === 'true tinkering' ? 2.6 : 3.1;
+        return (
+            <group key={category.id}>
+                {[-1, 1].map(side => (
+                    <mesh key={side} position={[x + side * width * 0.34, 3.6, -3.68]} castShadow>
+                        <boxGeometry args={[0.065, 0.35, 0.10]} />
+                        <meshStandardMaterial color="#634a2c" roughness={0.86} />
+                    </mesh>
+                ))}
+                <Sign title={category.id} position={category.label} width={width}
+                    onSelect={() => onCategory(category.id)} onHover={onHover}
+                    focused={activeArea === category.id} />
             </group>
-        </>
-    );
+        );
+    });
 }

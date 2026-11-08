@@ -16,18 +16,18 @@ function App() {
     const location = useLocation();
     const isPhotographyPage = location.pathname === '/artist/photography';
     const isBirthdayPage = location.pathname.startsWith('/birthday');
-    const isWorkshopPage = location.pathname === '/engineer/making-things';
-    const showHomeNav = location.pathname !== '/' && !isPhotographyPage && !isBirthdayPage && !isWorkshopPage;
+    const isWorkshopPage = location.pathname.startsWith('/engineer/making-things');
+    const showHomeNav = location.pathname !== '/' && !isPhotographyPage && !isBirthdayPage;
 
     return (
         <>
-            {showHomeNav && <HomeNav variant="default" />}
+            {showHomeNav && <HomeNav variant={isWorkshopPage ? 'workshop' : 'default'} />}
             <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
                 <Route path="/artist/photography" element={<Photography />} />
                 <Route path="/artist/travel" element={<Travel />} />
-                <Route path="/engineer/making-things" element={<MakingThings />} />
+                <Route path="/engineer/making-things/*" element={<MakingThings />} />
                 <Route path="/engineer/education" element={<Education />} />
                 <Route path="/engineer/education/thoughts/:slug" element={<EducationThought />} />
                 <Route path="/friend/things-ive-done" element={<ThingsIveDone />} />

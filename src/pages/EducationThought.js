@@ -4,6 +4,7 @@ import BlogComments from '../components/BlogComments';
 import { educationThoughts } from '../data/educationThoughts';
 import { trackUmamiEvent } from '../utils/analytics';
 import AmericasEducationCrisisEssay from './educationEssays/AmericasEducationCrisisEssay';
+import PauloFreireEssay from './educationEssays/PauloFreireEssay';
 import styles from './styles/EducationThought.module.css';
 
 const reddingSources = {
@@ -736,6 +737,7 @@ function CollegeSystemCollapseEssay() {
 }
 
 export const educationEssayComponents = {
+    'paulo-freire-pedagogy-of-the-oppressed': PauloFreireEssay,
     'americas-education-crisis': AmericasEducationCrisisEssay,
     'k12-showcase-lessons-from-teachers-and-administrators': K12ShowcaseEssay,
     'college-student-loneliness': CollegeStudentLonelinessEssay,

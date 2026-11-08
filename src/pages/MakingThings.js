@@ -1,7 +1,11 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { categories } from '../components/workshop/categories';
 import { projects } from '../components/workshop/projects';
+import { bookSpreads, spreadForProject } from '../components/workshop/bookTextures';
+import { inventionParts } from '../components/workshop/inventionData';
+import WorkshopCategory from './WorkshopCategory';
+import modelInfo from '../components/workshop/modelInfo.json';
 import styles from './styles/MakingThings.module.css';
 
 const WorkshopScene = lazy(() => import('../components/workshop/WorkshopScene'));
@@ -25,66 +29,36 @@ function useReducedMotion() {
     return reducedMotion;
 }
 
-function AccessibleReader({ selection, onProject, onCategory, readerRef }) {
-    const project = projects.find(item => item.id === selection.projectId);
-    const category = categories.find(item => item.id === (project?.category || selection.categoryId));
-    return (
-        <section className={styles.visuallyHidden} ref={readerRef} tabIndex={-1} aria-label={project?.title || category.id}>
-            <h2>{project?.title || category.id}</h2>
-            {project ? (
-                <>
-                    <p>{project.status}{project.year ? ` · ${project.year}` : ''}</p>
-                    <p>{project.description}</p>
-                    <p>{project.toolsMaterials.join(', ')}</p>
-                    {project.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label}</a>)}
-                    {project.assets.map(asset => <a key={asset.src} href={asset.src} target="_blank" rel="noreferrer">{asset.alt || asset.label || 'view project file'}</a>)}
-                    <button type="button" onClick={() => onCategory(project.category)}>more from {project.category}</button>
-                </>
-            ) : (
-                <>
-                    <p>{category.description}</p>
-                    {projects.filter(item => item.category === category.id).map(item => <button key={item.id} type="button" onClick={() => onProject(item.id)}>{item.title}{item.comingSoon ? ' · coming soon' : ''}</button>)}
-                </>
-            )}
-            <p>Click the clearing or press Escape to return to the workshop.</p>
-        </section>
-    );
-}
-
-function StillWorkshop({ onCategory, onHome }) {
-    return (
-        <svg className={styles.stillWorkshop} viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet" aria-label="workshop preview: select a workbench to explore projects">
-            <image href="/assets/workshop/workshop-preview.png" width="1600" height="1000" preserveAspectRatio="xMidYMid meet" />
-            <path d="M530 250H1020V585H530Z" className={styles.stillArea} onClick={() => onCategory(categories[0].id)} />
-            <path d="M1060 400H1420V725H1060Z" className={styles.stillArea} onClick={() => onCategory(categories[1].id)} />
-            <path d="M220 470H660V820H220ZM1030 720H1410V960H1030Z" className={styles.stillArea} onClick={() => onCategory(categories[2].id)} />
-            <path d="M40 675H190V850H40Z" className={styles.stillArea} onClick={onHome} />
-        </svg>
-    );
-}
-
-function MakingThings() {
+export default function MakingThings() {
     const navigate = useNavigate();
-    const [selection, setSelection] = useState(null);
+    const location = useLocation();
+    const base = '/engineer/making-things';
+    const segments = location.pathname.slice(base.length).split('/').filter(Boolean);
+    const category = categories.find(item => item.slug === segments[0]);
+    const mode = category?.slug || null;
+    const projectId = segments[1] || null;
+    const project = projects.find(item => item.id === projectId && item.category === category?.id);
+    const invalid = segments.length > 2 || (segments[0] && !category) || (projectId && !project);
+    const [displayMode, setDisplayMode] = useState(mode);
+    const [transitioning, setTransitioning] = useState(Boolean(mode));
+    const [gesture, setGesture] = useState(false);
+    const [pageSide, setPageSide] = useState(null);
+    const [spreadIndex, setSpreadIndex] = useState(spreadForProject(projectId));
+    const [partId, setPartId] = useState(null);
+    const [exploded, setExploded] = useState(false);
+    const [inspection, setInspection] = useState(null);
+    const readerRef = useRef(null);
+    const lastProject = useRef(projectId);
+    if (mode) lastProject.current = projectId;
     const [focusedTarget, setFocusedTarget] = useState(null);
     const [sceneState, setSceneState] = useState('checking');
-    const readerRef = useRef(null);
-    const controlRefs = useRef({});
-    const returnFocus = useRef(null);
-    const selectionRef = useRef(null);
-    selectionRef.current = selection;
+    const [progress, setProgress] = useState(0);
+    const readyTimer = useRef(null);
     const reducedMotion = useReducedMotion();
-    const onDismiss = useCallback(() => {
-        if (!selectionRef.current) return;
-        setSelection(null);
-        const target = returnFocus.current;
-        setFocusedTarget(target);
-        window.requestAnimationFrame(() => controlRefs.current[target]?.focus({ preventScroll: true }));
-    }, []);
 
     useEffect(() => {
         document.title = 'the workshop · elias';
-        return () => { document.body.style.cursor = ''; };
+        return () => { window.clearTimeout(readyTimer.current); };
     }, []);
 
     useEffect(() => {
@@ -96,71 +70,116 @@ function MakingThings() {
         } catch { setSceneState('unavailable'); }
     }, []);
 
-    useEffect(() => {
-        const handleKey = event => {
-            if (event.key === 'Escape') onDismiss();
-        };
-        window.addEventListener('keydown', handleKey);
-        return () => window.removeEventListener('keydown', handleKey);
-    }, [onDismiss]);
-
-    useEffect(() => {
-        if (selection) readerRef.current?.focus({ preventScroll: true });
-    }, [selection]);
-
-    const onReady = useCallback(() => setSceneState('ready'), []);
-    const onError = useCallback(() => setSceneState('unavailable'), []);
-    const onHome = useCallback(() => navigate('/'), [navigate]);
-    const onProject = useCallback(projectId => {
-        if (projects.some(project => project.id === projectId)) {
-            returnFocus.current = projectId;
-            setSelection({ projectId });
+    const onProgress = useCallback(event => {
+        const total = modelInfo.byteLength || event.total;
+        if (total > 0) {
+            // The file accounts for 94%; decoding and the first scene setup
+            // complete the remaining portion when the model is actually ready.
+            setProgress(previous => Math.max(previous, Math.min(94, event.loaded / total * 94)));
         }
     }, []);
-    const onCategory = useCallback(categoryId => {
-        if (categories.some(category => category.id === categoryId)) {
-            returnFocus.current = categoryId;
-            setSelection({ categoryId });
-        }
+    const onReady = useCallback(() => {
+        setProgress(100);
+        window.clearTimeout(readyTimer.current);
+        readyTimer.current = window.setTimeout(() => setSceneState('ready'), 180);
     }, []);
-    const selectedProject = projects.find(project => project.id === selection?.projectId);
+    const onError = useCallback(() => {
+        window.clearTimeout(readyTimer.current);
+        setSceneState('unavailable');
+    }, []);
+    const onCategory = useCallback(id => {
+        const category = categories.find(item => item.id === id);
+        if (category) navigate(category.path);
+    }, [navigate]);
+    const onProject = useCallback(id => {
+        const section = categories.find(item => item.slug === location.pathname.slice(base.length).split('/').filter(Boolean)[0]);
+        if (!section) return;
+        if (id && !projects.some(item => item.id === id && item.category === section.id)) return;
+        navigate(id ? `${section.path}/${id}` : section.path);
+    }, [navigate, location.pathname]);
+    const onClose = useCallback(() => { setGesture(false); setPageSide(null); navigate(base); }, [navigate]);
+    const onInspect = useCallback(value => {
+        if (value.kind === 'page') { setPageSide(previous => previous === value.side ? null : value.side); return; }
+        if (value.kind === 'image') setPageSide(previous => previous === 'left' ? null : 'left');
+        setInspection(value);
+    }, []);
+    useEffect(() => {
+        if (mode) { setDisplayMode(mode); setPageSide(null); readerRef.current?.focus({ preventScroll: true }); return; }
+        const timer = window.setTimeout(() => { setDisplayMode(null); setInspection(null); }, reducedMotion ? 0 : 850);
+        return () => window.clearTimeout(timer);
+    }, [mode, reducedMotion]);
+    useEffect(() => {
+        document.title = mode ? `${category.id} · elias` : 'the workshop · elias';
+        if (!mode) return;
+        setSpreadIndex(previous => bookSpreads[previous]?.projectId === projectId ? previous : spreadForProject(projectId));
+    }, [mode, category, projectId]);
+    useEffect(() => {
+        setPartId(null); setExploded(false);
+    }, [mode]);
+    useEffect(() => {
+        const escape = event => { if (event.key === 'Escape' && mode) onClose(); };
+        window.addEventListener('keydown', escape);
+        return () => window.removeEventListener('keydown', escape);
+    }, [mode, onClose]);
+    const selectProject = id => { if (mode === 'craft') setSpreadIndex(spreadForProject(id)); setPageSide(null); onProject(id); };
+    const turnPage = step => {
+        const next = Math.max(0, Math.min(bookSpreads.length - 1, spreadIndex + step));
+        setSpreadIndex(next); onProject(bookSpreads[next].projectId);
+    };
+    const loading = sceneState === 'checking' || sceneState === 'loading';
+    const sectionProjects = projects.filter(item => item.category === category?.id);
+    const experience = { projectId: mode ? projectId : lastProject.current, onProject, onClose, onInspect, onGesture: setGesture,
+        gesture, pageSide, spreadIndex, onSpread: setSpreadIndex, partId, onPart: setPartId, exploded, onExplode: setExploded };
+    if (invalid) return <Navigate to={category?.path || base} replace />;
+    if (sceneState === 'unavailable' && mode) return <div className={styles.fallbackContent}><WorkshopCategory slug={mode}/></div>;
 
     return (
         <main className={styles.immersivePage} aria-label="elias's forest workshop">
             <h1 className={styles.visuallyHidden}>things i make — a forest workshop</h1>
-            {sceneState !== 'ready' ? <StillWorkshop onCategory={onCategory} onHome={onHome} /> : null}
+            {loading ? (
+                <div className={styles.loadingScreen} role="progressbar" aria-label="loading the workshop"
+                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+                    <span className={styles.loadingWord} style={{ '--load-progress': `${progress}%` }} aria-hidden="true">
+                        loading<span className={styles.loadingFill}>loading</span>
+                    </span>
+                </div>
+            ) : null}
             {sceneState === 'loading' || sceneState === 'ready' ? (
                 <div className={`${styles.scene} ${sceneState === 'ready' ? styles.ready : ''}`}>
                     <SceneBoundary onError={onError}>
                         <Suspense fallback={null}>
-                            <WorkshopScene selection={selection} focusedTarget={focusedTarget} onProject={onProject} onCategory={onCategory} onHome={onHome} onDismiss={onDismiss} onReady={onReady} onError={onError} reducedMotion={reducedMotion} />
+                            <WorkshopScene focusedTarget={focusedTarget} onCategory={onCategory}
+                                onReady={onReady} onProgress={onProgress} onError={onError} reducedMotion={reducedMotion}
+                                mode={mode} displayMode={displayMode} experience={experience} onTransition={setTransitioning} />
                         </Suspense>
                     </SceneBoundary>
                 </div>
             ) : null}
-            <p className={styles.visuallyHidden} aria-live="polite">{sceneState === 'ready' ? 'The workshop is ready. Click a project object or wooden area sign. Drag to look around, and scroll or pinch to zoom.' : sceneState === 'unavailable' ? 'The 3D view is unavailable. Select an area in the workshop preview, or use the accessible project list.' : 'Opening the workshop.'}{selection ? ` ${selectedProject?.title || selection.categoryId} is open.` : ''}</p>
-            <nav className={styles.visuallyHidden} aria-label="accessible workshop navigation">
-                <p>These controls are keyboard equivalents for the objects and signs in the scene. Escape closes the reading board.</p>
-                <button type="button" onClick={onHome} onFocus={() => setFocusedTarget('home')} onBlur={() => setFocusedTarget(null)}>home</button>
-                {categories.map(category => <button key={category.id} ref={element => { controlRefs.current[category.id] = element; }} type="button" onClick={() => onCategory(category.id)} onFocus={() => setFocusedTarget(category.id)} onBlur={() => setFocusedTarget(null)}>{category.id}</button>)}
-                {projects.map(project => <button key={project.id} ref={element => { controlRefs.current[project.id] = element; }} type="button" onClick={() => onProject(project.id)} onFocus={() => setFocusedTarget(project.id)} onBlur={() => setFocusedTarget(null)}>{project.title}</button>)}
-            </nav>
-            {selection ? <AccessibleReader selection={selection} onProject={onProject} onCategory={onCategory} readerRef={readerRef} /> : null}
-            {sceneState === 'unavailable' && selection ? (
-                <div className={styles.fallbackReader} onClick={event => { if (event.target === event.currentTarget) onDismiss(); }}>
-                    <article>
-                        <h2>{selectedProject?.title || selection.categoryId}</h2>
-                        {selectedProject ? <>
-                            {selectedProject.assets[0] ? <a href={selectedProject.assets[0].src} target="_blank" rel="noreferrer"><img className={styles.fallbackPhoto} src={selectedProject.assets[0].src} alt={selectedProject.assets[0].alt} /></a> : null}
-                            <p>{selectedProject.description}</p><p>{selectedProject.toolsMaterials.join(' · ')}</p>
-                            {selectedProject.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}
-                        </> : projects.filter(project => project.category === selection.categoryId).map(project => <p key={project.id}><a href={`#${project.id}`} onClick={event => { event.preventDefault(); onProject(project.id); }}>{project.title}{project.comingSoon ? ' · coming soon' : ''} ↗</a></p>)}
-                        <small>click the clearing to return · esc</small>
-                    </article>
-                </div>
-            ) : null}
+            <p className={styles.visuallyHidden} aria-live="polite">
+                {sceneState === 'ready' ? mode ? `${category.id} is open.${project ? ` ${project.title}.` : ''} Escape returns to the workshop.` : 'Hover over a work area to highlight the entire section, then click anywhere in it to explore. Drag to rotate; scroll or pinch to zoom.' : loading ? 'Loading the workshop.' : 'The 3D workshop is unavailable. Choose a section below.'}
+            </p>
+            {!mode ? <nav className={sceneState === 'unavailable' ? styles.fallbackNavigation : styles.visuallyHidden} aria-label="workshop sections">
+                {sceneState === 'unavailable' ? <h2>things i make</h2> : null}
+                {categories.map(item => <Link key={item.id} to={item.path} onFocus={() => setFocusedTarget(item.id)} onBlur={() => setFocusedTarget(null)}>{item.id}</Link>)}
+            </nav> : (
+                <section className={styles.visuallyHidden} ref={readerRef} tabIndex={-1} aria-label={`${category.id} workspace`} aria-busy={transitioning}>
+                    <h2>{category.id}</h2><button onClick={onClose}>return to the workshop</button>
+                    {sectionProjects.map(item => <button key={item.id} aria-pressed={projectId === item.id} onClick={() => selectProject(item.id)}>{item.title}</button>)}
+                    {mode === 'software' ? <><button onClick={() => onProject(null)}>project desktop</button>
+                        <button disabled={!inspection?.actions?.previous} onClick={() => inspection?.actions?.previous?.()}>previous screen</button>
+                        <button disabled={!inspection?.actions?.next} onClick={() => inspection?.actions?.next?.()}>next screen</button></> : null}
+                    {mode === 'craft' ? <><button onClick={() => { setSpreadIndex(0); onProject(null); }}>contents</button>
+                        <button disabled={spreadIndex === 0} onClick={() => turnPage(-1)}>previous spread</button>
+                        <button disabled={spreadIndex === bookSpreads.length - 1} onClick={() => turnPage(1)}>next spread</button>
+                        <p>spread {spreadIndex + 1} of {bookSpreads.length}</p></> : null}
+                    {mode === 'hardware' ? <><button onClick={() => { setExploded(!exploded); setPartId(null); }}>{exploded ? 'reassemble invention' : 'pull apart invention'}</button>
+                        {inventionParts.map(part => <button key={part.id} aria-pressed={partId === part.id} onClick={() => { setExploded(true); setPartId(part.id); }}>{part.label}</button>)}
+                        {partId ? <p>{inventionParts.find(part => part.id === partId)?.copy}</p> : null}</> : null}
+                    {(project ? [project] : sectionProjects).map(item => <article key={item.id}><h3>{item.title}</h3><p>{item.status}</p><p>{item.description}</p><p>{item.toolsMaterials.join(', ')}</p>
+                        {item.assets.map(asset => <a key={asset.src} href={asset.src} target="_blank" rel="noreferrer">{asset.alt || 'project image'}</a>)}
+                        {item.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label}</a>)}</article>)}
+                </section>
+            )}
         </main>
     );
 }
-
-export default MakingThings;

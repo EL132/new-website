@@ -1,54 +1,36 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
-import { ACESFilmicToneMapping, Color, PCFShadowMap, PMREMGenerator, Vector3 } from 'three';
+import { ACESFilmicToneMapping, Color, PCFShadowMap, PMREMGenerator } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import WorldSigns from './WorldSigns';
-import WorldReader, { readerPosition } from './WorldReader';
+import FocusCameraRig, { overviewPosition } from './FocusCameraRig';
+import ExperienceStage from './ExperienceStage';
 import { categories } from './categories';
+import { instancePines } from './instancePines.mjs';
+import { sectionForObject, sectionForHit } from './areaInteraction.mjs';
 
-const initialPosition = new Vector3(9, 10.8, 18);
-const initialTarget = new Vector3(0, 1.25, -0.5);
+const initialPosition = overviewPosition;
 const categoryIds = new Set(categories.map(category => category.id));
 const dracoDecoder = new DRACOLoader().setDecoderPath('/assets/workshop/draco/').setWorkerLimit(2);
 const configureLoader = loader => loader.setDRACOLoader(dracoDecoder);
+const noRaycast = () => null;
+const WorkspaceAssetExport = process.env.NODE_ENV === 'development' ? lazy(() => import('./WorkspaceAssetExport')) : () => null;
 
-function interactionFor(object) {
-    let current = object;
-    while (current) {
-        if (current.userData.projectId) return { projectId: current.userData.projectId };
-        if (categoryIds.has(current.userData.section)) return { categoryId: current.userData.section };
-        current = current.parent;
-    }
-    // Supports the editable source before project extras have been exported.
-    const name = object.name.toLowerCase();
-    if (/pigeon/.test(name)) return { projectId: 'pigeon-post' };
-    if (/bike.computer|velox/.test(name)) return { projectId: 'velox' };
-    if (/focuscalc/.test(name)) return { projectId: 'focuscalc' };
-    if (/monitor.platformer/.test(name)) return { projectId: 'platformer' };
-    if (/notebook/.test(name)) return { projectId: 'memory-assistant' };
-    if (/know.athens/.test(name)) return { projectId: 'know-athens' };
-    if (/hoodie|sweatshirt/.test(name)) return { projectId: 'embroidered-sweatshirt' };
-    if (/towel/.test(name)) return { projectId: 'embroidered-kitchen-towels' };
-    if (/mallet/.test(name)) return { projectId: 'wooden-mallet' };
-    if (/table.model/.test(name)) return { projectId: 'woodworking-table' };
-    return null;
-}
-
-function WorkshopModel({ onReady, onProject, onCategory, onDismiss, focusedTarget }) {
-    const { scene } = useLoader(GLTFLoader, '/assets/workshop/workshop.glb', configureLoader);
+function WorkshopModel({ onReady, onProgress, onCategory, activeArea, onHover, workspaceMode, disabled }) {
+    const loaded = useLoader(GLTFLoader, '/assets/workshop/workshop.glb', configureLoader, onProgress);
+    const scene = useMemo(() => loaded.scene.clone(true), [loaded.scene]);
     const { gl, invalidate } = useThree();
-    const [hoveredObject, setHoveredObject] = useState(null);
     const materials = useRef([]);
 
     useEffect(() => {
         const clones = [];
+        const ignoredRaycasts = [];
         scene.traverse(object => {
             if (!object.isMesh) return;
             object.castShadow = true;
@@ -60,154 +42,110 @@ function WorkshopModel({ onReady, onProject, onCategory, onDismiss, focusedTarge
                     material.needsUpdate = true;
                 }
             });
-            const interaction = interactionFor(object);
-            if (!interaction) return;
+            const section = sectionForObject(object, categoryIds);
+            if (!section && /^(09|10)\s/.test(object.name)) {
+                ignoredRaycasts.push({ object, raycast: object.raycast });
+                object.raycast = noRaycast;
+            }
+            if (!section) return;
             const original = object.material;
-            const next = Array.isArray(original) ? original.map(material => material.clone()) : original.clone();
-            object.material = next;
-            const list = Array.isArray(next) ? next : [next];
-            list.forEach(material => {
-                if (material.emissive) clones.push({ object, material, original, emissive: material.emissive.clone(), intensity: material.emissiveIntensity });
-            });
+            const next = sourceMaterials.map(material => material.clone());
+            object.material = Array.isArray(original) ? next : next[0];
+            next.forEach(material => clones.push({ object, material, original, section,
+                emissive: material.emissive?.clone(), intensity: material.emissiveIntensity }));
         });
+        const forest = instancePines(scene, object => Boolean(sectionForObject(object, categoryIds)));
         materials.current = clones;
         onReady();
         return () => {
+            forest.dispose();
+            ignoredRaycasts.forEach(({ object, raycast }) => { object.raycast = raycast; });
             clones.forEach(({ object, material, original }) => { object.material = original; material.dispose(); });
             materials.current = [];
         };
-    }, [scene, onReady]);
+    }, [gl, scene, onReady]);
 
     useEffect(() => {
         const warm = new Color('#e8d39b');
-        materials.current.forEach(({ object, material, emissive, intensity }) => {
-            const interaction = interactionFor(object);
-            const isFocused = interaction?.projectId === focusedTarget || interaction?.categoryId === focusedTarget;
-            if (object === hoveredObject || isFocused) {
-                material.emissive.copy(warm);
-                material.emissiveIntensity = 0.12;
-            } else {
-                material.emissive.copy(emissive);
-                material.emissiveIntensity = intensity;
-            }
+        materials.current.forEach(({ material, emissive, intensity, section }) => {
+            if (!emissive) return;
+            material.emissive.copy(section === activeArea ? warm : emissive);
+            material.emissiveIntensity = section === activeArea ? 0.13 : intensity;
         });
+        if (process.env.NODE_ENV === 'development') gl.domElement.dataset.activeArea = activeArea || '';
         invalidate();
-    }, [focusedTarget, hoveredObject, invalidate, scene]);
+    }, [activeArea, gl, invalidate, scene]);
 
+    useEffect(() => {
+        const hidden = [];
+        scene.traverse(object => {
+            // Multi-material GLTF nodes can be groups whose children carry no
+            // project metadata. Hide the authored node as well as leaf meshes.
+            if (!object.isMesh && !object.isGroup) return;
+            const name = object.name.toLowerCase();
+            const replaceDevice = workspaceMode === 'hardware' && object.userData.projectId === 'pigeon-post';
+            const clearSewingSurface = workspaceMode === 'craft' && (
+                ['embroidered-sweatshirt', 'embroidered-kitchen-towels'].includes(object.userData.projectId) ||
+                (/^06[\s_]/.test(name) && !/timber|wood/.test(name))
+            );
+            if (replaceDevice || clearSewingSurface) { hidden.push({ object, visible: object.visible }); object.visible = false; }
+        });
+        gl.shadowMap.needsUpdate = true;
+        invalidate();
+        return () => hidden.forEach(({ object, visible }) => { object.visible = visible; });
+    }, [workspaceMode, scene, gl, invalidate]);
+
+    const hover = event => {
+        if (disabled) return;
+        const section = sectionForHit(event, categories, categoryIds);
+        if (!section) return;
+        event.stopPropagation();
+        onHover(section);
+    };
     return (
-        <primitive
-            object={scene}
-            dispose={null}
-            onPointerOver={event => {
-                if (!interactionFor(event.object)) return;
-                event.stopPropagation();
-                setHoveredObject(event.object);
-                gl.domElement.style.cursor = 'pointer';
-            }}
-            onPointerOut={() => { setHoveredObject(null); gl.domElement.style.cursor = 'grab'; }}
+        <primitive object={scene} dispose={null}
+            onPointerOver={hover} onPointerMove={hover} onPointerOut={() => onHover(null)}
             onClick={event => {
-                if (event.delta >= 6) return;
+                if (disabled || event.delta >= 6) return;
+                const section = sectionForHit(event, categories, categoryIds);
+                if (!section) return;
                 event.stopPropagation();
-                const interaction = interactionFor(event.object);
-                if (interaction?.projectId) onProject(interaction.projectId);
-                else if (interaction?.categoryId) onCategory(interaction.categoryId);
-                else onDismiss();
+                onCategory(section);
             }}
         />
     );
 }
 
-function CameraRig({ readerSize, selection, reducedMotion }) {
-    const { camera, gl, size, invalidate } = useThree();
-    const controlsRef = useRef();
-    const savedView = useRef(null);
-    const journey = useRef(null);
-    const selectionKey = selection ? `${selection.categoryId || ''}:${selection.projectId || ''}` : '';
-
-    useEffect(() => {
-        const controls = new OrbitControls(camera, gl.domElement);
-        controls.target.copy(initialTarget);
-        camera.lookAt(initialTarget);
-        controls.enablePan = false;
-        controls.enableZoom = true;
-        controls.enableDamping = !reducedMotion;
-        controls.dampingFactor = 0.09;
-        controls.rotateSpeed = 0.5;
-        controls.zoomSpeed = 0.65;
-        controls.minPolarAngle = 0.25;
-        controls.maxPolarAngle = Math.PI / 2.12;
-        controls.addEventListener('change', invalidate);
-        const interrupt = () => { journey.current = null; };
-        controls.addEventListener('start', interrupt);
-        controlsRef.current = controls;
-        controls.update();
-        return () => {
-            controls.removeEventListener('change', invalidate);
-            controls.removeEventListener('start', interrupt);
-            controls.dispose();
-        };
-    }, [camera, gl, invalidate, reducedMotion]);
-
-    useEffect(() => {
-        const controls = controlsRef.current;
-        if (!controls) return;
-        const baseZoom = Math.min(size.width / 18.5, size.height / 11.5);
-        controls.minZoom = baseZoom * 0.6;
-        controls.maxZoom = baseZoom * 5;
-        if (!savedView.current) camera.zoom = baseZoom;
-        camera.updateProjectionMatrix();
-        invalidate();
-    }, [camera, invalidate, size.width, size.height]);
-
-    useEffect(() => {
-        const controls = controlsRef.current;
-        if (!controls) return;
-        if (selectionKey && !readerSize) return;
-        let destination;
-        if (selectionKey) {
-            if (!savedView.current) savedView.current = { position: camera.position.clone(), target: controls.target.clone(), zoom: camera.zoom };
-            const target = new Vector3(...readerPosition);
-            destination = {
-                target,
-                position: camera.position.clone().add(target.clone().sub(controls.target)),
-                zoom: Math.min(size.width / (readerSize.width * 1.16), size.height / (readerSize.height * 1.12)),
-            };
-        } else if (savedView.current) {
-            destination = savedView.current;
-            savedView.current = null;
-        } else return;
-        journey.current = {
-            from: { position: camera.position.clone(), target: controls.target.clone(), zoom: camera.zoom },
-            to: destination,
-            start: performance.now(),
-            duration: reducedMotion ? 0 : 380,
-        };
-        invalidate();
-    }, [camera, invalidate, readerSize, reducedMotion, selectionKey, size.width, size.height]);
-
-    useFrame(() => {
-        const controls = controlsRef.current;
-        const movement = journey.current;
-        if (movement && controls) {
-            const time = movement.duration ? Math.min(1, (performance.now() - movement.start) / movement.duration) : 1;
-            const blend = 1 - Math.pow(1 - time, 3);
-            camera.position.lerpVectors(movement.from.position, movement.to.position, blend);
-            controls.target.lerpVectors(movement.from.target, movement.to.target, blend);
-            camera.zoom = movement.from.zoom + (movement.to.zoom - movement.from.zoom) * blend;
-            camera.updateProjectionMatrix();
-            if (time === 1) journey.current = null;
-            else invalidate();
-        }
-        controls?.update();
+function AreaFloors({ activeArea, onHover, onCategory }) {
+    return categories.map(category => {
+        const [left, right, back, front] = category.bounds;
+        const selected = activeArea === category.id;
+        return (
+            <mesh key={category.id} userData={{ ignoreAO: true }} position={[(left + right) / 2, 0.304, (back + front) / 2]}
+                rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}
+                onPointerOver={event => { event.stopPropagation(); onHover(category.id); }}
+                onPointerMove={event => { event.stopPropagation(); onHover(category.id); }}
+                onPointerOut={() => onHover(null)}
+                onClick={event => { event.stopPropagation(); if (event.delta < 6) onCategory(category.id); }}>
+                <planeGeometry args={[right - left, front - back]} />
+                <meshBasicMaterial color={category.color} transparent opacity={selected ? 0.12 : 0}
+                    depthWrite={false} toneMapped={false} />
+            </mesh>
+        );
     });
-    return null;
 }
 
 function ContactLighting() {
-    const { gl, scene, camera, size } = useThree();
+    const { gl, scene, camera, size, viewport } = useThree();
     const composer = useRef();
     const aoPass = useRef();
+    const diagnostics = useRef({ lastFrame: 0, lastPublish: 0, intervals: [] });
     useEffect(() => {
+        const previousAutoReset = gl.info.autoReset;
+        const previousShadowAutoUpdate = gl.shadowMap.autoUpdate;
+        gl.shadowMap.autoUpdate = false;
+        gl.shadowMap.needsUpdate = true;
+        if (process.env.NODE_ENV === 'development') gl.info.autoReset = false;
         const next = new EffectComposer(gl);
         const ao = new SSAOPass(scene, camera, 512, 512, 16);
         ao.ssaoMaterial.defines.PERSPECTIVE_CAMERA = camera.isPerspectiveCamera ? 1 : 0;
@@ -223,7 +161,7 @@ function ContactLighting() {
             scene.traverse(object => {
                 if (!object.isMesh || !object.visible) return;
                 const list = Array.isArray(object.material) ? object.material : [object.material];
-                if (list.some(material => material.alphaTest > 0)) {
+                if (object.userData.ignoreAO || list.some(material => material.alphaTest > 0)) {
                     object.visible = false;
                     ao._visibilityCache.push(object);
                 }
@@ -234,7 +172,13 @@ function ContactLighting() {
         next.addPass(new OutputPass());
         composer.current = next;
         aoPass.current = ao;
-        return () => { next.passes.forEach(pass => pass.dispose()); next.dispose(); composer.current = null; };
+        return () => {
+            next.passes.forEach(pass => pass.dispose());
+            next.dispose();
+            composer.current = null;
+            gl.info.autoReset = previousAutoReset;
+            gl.shadowMap.autoUpdate = previousShadowAutoUpdate;
+        };
     }, [camera, gl, scene]);
     useEffect(() => {
         const current = composer.current;
@@ -243,24 +187,67 @@ function ContactLighting() {
         [current.renderTarget1, current.renderTarget2].forEach(target => {
             if (target.samples !== samples) { target.samples = samples; target.dispose(); }
         });
-        current.setPixelRatio(Math.min(gl.getPixelRatio(), 1.5));
+        current.setPixelRatio(viewport.dpr);
         current.setSize(size.width, size.height);
-    }, [gl, size.width, size.height]);
+    }, [gl, size.width, size.height, viewport.dpr]);
     useFrame((state, delta) => {
+        const renderStart = performance.now();
+        if (process.env.NODE_ENV === 'development') gl.info.reset();
         if (aoPass.current) {
             aoPass.current.ssaoMaterial.uniforms.cameraProjectionMatrix.value.copy(camera.projectionMatrix);
             aoPass.current.ssaoMaterial.uniforms.cameraInverseProjectionMatrix.value.copy(camera.projectionMatrixInverse);
         }
         composer.current?.render(delta);
+        if (process.env.NODE_ENV === 'development') {
+            const now = performance.now();
+            const stats = diagnostics.current;
+            const interval = now - stats.lastFrame;
+            if (stats.lastFrame && interval < 300) stats.intervals.push(interval);
+            else stats.intervals = [now - renderStart];
+            if (stats.intervals.length > 20) stats.intervals.shift();
+            stats.lastFrame = now;
+            if (now - stats.lastPublish >= 250) {
+                const canvas = gl.domElement;
+                canvas.dataset.cameraZoom = camera.zoom.toFixed(4);
+                canvas.dataset.frameMs = (stats.intervals.reduce((sum, time) => sum + time, 0) / stats.intervals.length).toFixed(2);
+                canvas.dataset.drawCalls = String(gl.info.render.calls);
+                canvas.dataset.triangles = String(gl.info.render.triangles);
+                stats.lastPublish = now;
+            }
+        }
     }, 1);
     return null;
 }
 
-function SceneContents({ selection, focusedTarget, onProject, onCategory, onHome, onDismiss, onReady, onError, reducedMotion }) {
-    const { gl, scene, invalidate, size } = useThree();
-    const [readerSize, setReaderSize] = useState(null);
-    const onSize = useCallback(next => setReaderSize(previous => previous?.width === next.width && previous?.height === next.height ? previous : next), []);
-
+function SceneContents({ focusedTarget, onCategory, onReady, onProgress, onError, reducedMotion, mode, displayMode, experience, onTransition }) {
+    const { gl, scene, invalidate, size, setDpr } = useThree();
+    const [hoveredArea, setHoveredArea] = useState(null);
+    const orbiting = useRef(false);
+    useEffect(() => { setDpr([1, mode ? 2 : 1.5]); }, [mode, setDpr]);
+    const activeArea = mode || displayMode ? null : hoveredArea || focusedTarget;
+    const onHover = useCallback(area => {
+        if (orbiting.current) return;
+        setHoveredArea(previous => previous === area ? previous : area);
+        gl.domElement.style.cursor = area ? 'pointer' : 'grab';
+    }, [gl]);
+    const onControlStart = useCallback(() => {
+        orbiting.current = true;
+        setHoveredArea(null);
+        gl.domElement.style.cursor = 'grabbing';
+    }, [gl]);
+    const onControlEnd = useCallback(() => {
+        orbiting.current = false;
+        gl.domElement.style.cursor = 'grab';
+    }, [gl]);
+    const handleModelReady = useCallback(() => {
+        gl.shadowMap.needsUpdate = true;
+        onReady();
+        invalidate();
+    }, [gl, invalidate, onReady]);
+    useEffect(() => {
+        gl.shadowMap.needsUpdate = true;
+        invalidate();
+    }, [gl, invalidate, size.width, size.height]);
     useEffect(() => {
         const room = new RoomEnvironment();
         const generator = new PMREMGenerator(gl);
@@ -272,34 +259,63 @@ function SceneContents({ selection, focusedTarget, onProject, onCategory, onHome
         invalidate();
         return () => { scene.environment = null; environment.dispose(); };
     }, [gl, invalidate, scene]);
-
     useEffect(() => {
         const canvas = gl.domElement;
         canvas.style.cursor = 'grab';
         const handleContextLost = event => { event.preventDefault(); onError(); };
+        const leave = () => onHover(null);
+        const touches = new Set();
+        let suppressClickUntil = 0;
+        const touchDown = event => {
+            if (event.pointerType !== 'touch') return;
+            touches.add(event.pointerId);
+            if (touches.size > 1) suppressClickUntil = Infinity;
+        };
+        const touchUp = event => {
+            touches.delete(event.pointerId);
+            if (!touches.size && suppressClickUntil === Infinity) suppressClickUntil = performance.now() + 300;
+        };
+        const guardClick = event => {
+            if (performance.now() >= suppressClickUntil) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        };
         canvas.addEventListener('webglcontextlost', handleContextLost);
-        return () => canvas.removeEventListener('webglcontextlost', handleContextLost);
-    }, [gl, onError]);
-
+        canvas.addEventListener('pointerleave', leave);
+        canvas.addEventListener('pointerdown', touchDown, { passive: true });
+        canvas.addEventListener('pointerup', touchUp, { passive: true });
+        canvas.addEventListener('pointercancel', touchUp, { passive: true });
+        canvas.addEventListener('click', guardClick, true);
+        return () => {
+            canvas.removeEventListener('webglcontextlost', handleContextLost);
+            canvas.removeEventListener('pointerleave', leave);
+            canvas.removeEventListener('pointerdown', touchDown);
+            canvas.removeEventListener('pointerup', touchUp);
+            canvas.removeEventListener('pointercancel', touchUp);
+            canvas.removeEventListener('click', guardClick, true);
+        };
+    }, [gl, onError, onHover]);
     return (
         <>
-            <color attach="background" args={['#849b9c']} />
-            <fog attach="fog" args={['#849b9c', 24, 65]} />
+            <color attach="background" args={['#68745b']} />
+            <fog attach="fog" args={['#68745b', 65, 150]} />
             <ambientLight intensity={0.15} color="#fff1d9" />
-            <hemisphereLight intensity={0.45} color="#e4eceb" groundColor="#66734b" />
-            <directionalLight
-                castShadow position={[-4, 12, 6]} intensity={1.7} color="#ffedcf"
-                shadow-mapSize={size.width > 760 ? [4096, 4096] : [2048, 2048]} shadow-radius={4} shadow-camera-left={-14} shadow-camera-right={14}
-                shadow-camera-top={13} shadow-camera-bottom={-13} shadow-camera-near={0.5}
-                shadow-camera-far={45} shadow-bias={-0.00015} shadow-normalBias={0.025}
-            />
-            <pointLight position={[-4.4, 2.7, 0.7]} color="#ffd39a" intensity={7} distance={4} decay={2} />
+            <hemisphereLight intensity={0.34} color="#e2dfc8" groundColor="#5c6443" />
+            <directionalLight castShadow position={[-12, 10, 7]} intensity={2} color="#ffedcf"
+                shadow-mapSize={size.width > 760 ? [4096, 4096] : [2048, 2048]} shadow-radius={4}
+                shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={13}
+                shadow-camera-bottom={-13} shadow-camera-near={0.5} shadow-camera-far={45}
+                shadow-bias={-0.00015} shadow-normalBias={0.025} />
             <pointLight position={[4.51, 1.92, -2.51]} color="#ffd39a" intensity={6} distance={4} decay={2} />
-            <pointLight position={[5.56, 1.89, 1.05]} color="#ffd39a" intensity={6} distance={4} decay={2} />
-            <Suspense fallback={null}><WorkshopModel onReady={onReady} onProject={onProject} onCategory={onCategory} onDismiss={onDismiss} focusedTarget={focusedTarget} /></Suspense>
-            <WorldSigns onCategory={onCategory} onHome={onHome} focusedTarget={focusedTarget} />
-            {selection ? <WorldReader selection={selection} onProject={onProject} onCategory={onCategory} onSize={onSize} /> : null}
-            <CameraRig readerSize={readerSize} selection={selection} reducedMotion={reducedMotion} />
+            <pointLight position={[-7.20, 1.89, 0.59]} color="#ffd39a" intensity={6} distance={4} decay={2} />
+            <Suspense fallback={null}><WorkshopModel onReady={handleModelReady} onProgress={onProgress}
+                onCategory={onCategory} activeArea={activeArea} onHover={onHover} workspaceMode={displayMode} disabled={Boolean(displayMode)} /></Suspense>
+            {!displayMode ? <><AreaFloors activeArea={activeArea} onHover={onHover} onCategory={onCategory} />
+                <WorldSigns onCategory={onCategory} activeArea={activeArea} onHover={onHover} /></> : null}
+            {displayMode ? <ExperienceStage mode={displayMode} active={mode === displayMode} reducedMotion={reducedMotion} {...experience} /> : null}
+            <Suspense fallback={null}><WorkspaceAssetExport workspace={displayMode}/></Suspense>
+            <FocusCameraRig mode={mode} pageSide={experience.pageSide} partId={experience.partId} gesture={experience.gesture} reducedMotion={reducedMotion}
+                onControlStart={onControlStart} onControlEnd={onControlEnd} onTransition={onTransition} />
             <ContactLighting />
         </>
     );
@@ -307,12 +323,9 @@ function SceneContents({ selection, focusedTarget, onProject, onCategory, onHome
 
 export default function WorkshopScene(props) {
     return (
-        <Canvas
-            orthographic shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]}
-            camera={{ position: initialPosition.toArray(), near: 0.1, far: 120, zoom: 40 }}
+        <Canvas orthographic shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]}
+            camera={{ position: initialPosition.toArray(), near: 0.1, far: 200, zoom: 40 }}
             gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.85 }}
-            onPointerMissed={event => { if (event.type === 'click') props.onDismiss(); }}
-            aria-hidden="true"
-        ><SceneContents {...props} /></Canvas>
+            aria-hidden="true"><SceneContents {...props} /></Canvas>
     );
 }

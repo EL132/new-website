@@ -10,6 +10,17 @@
     background: #f7f1e8;
 }
 
+.workshopNav {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10;
+    pointer-events: none;
+}
+
+.workshopNav .homeLink {
+    pointer-events: auto;
+}
+
 .darkNav {
     background:
         linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),

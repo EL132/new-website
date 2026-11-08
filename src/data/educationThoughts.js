@@ -1,5 +1,17 @@
 export const educationThoughts = [
     {
+        slug: 'paulo-freire-pedagogy-of-the-oppressed',
+        type: 'Book',
+        date: 'October 25th, 2026',
+        publishedAt: '2026-10-25',
+        title: 'Paulo Freire, Pedagogy of the Oppressed',
+        previewImage: '/assets/education/freire-summer-picnic.png',
+        previewAlt: 'Education community gathering for a picnic on a grassy field in San Francisco',
+        sourceLabel: 'Read Pedagogy of the Oppressed',
+        sourceUrl: 'https://share.google/B9wlfd7eql45VuQco',
+        sourceDestination: 'freire-pedagogy-of-the-oppressed-reading',
+    },
+    {
         slug: 'americas-education-crisis',
         type: 'Essay',
         date: 'September 7th, 2026',

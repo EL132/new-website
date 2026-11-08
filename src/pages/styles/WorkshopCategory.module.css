@@ -1,0 +1,87 @@
+.categoryPage {
+    min-height: calc(100dvh - 80px);
+    padding: 2.5rem 0 3.5rem;
+    background: #faf8f3;
+    color: #252b25;
+}
+
+.pageContent {
+    width: min(1120px, calc(100% - 4rem));
+    margin: 0 auto;
+}
+
+.backLink {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 44px;
+    color: #526048;
+    font-size: 0.85rem;
+    text-decoration: none;
+}
+
+.backLink:hover { color: #252b25; text-decoration: underline; text-underline-offset: 0.3em; }
+.backLink > span { font-size: 1.2rem; }
+
+.pageHeader {
+    max-width: 850px;
+    padding: 2.5rem 0 3.5rem;
+}
+
+.eyebrow {
+    margin: 0 0 0.8rem;
+    color: #727965;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.69rem;
+    letter-spacing: 0.09em;
+}
+
+.pageHeader h1 {
+    margin: 0;
+    font-size: clamp(2.8rem, 6.5vw, 5.4rem);
+    font-weight: 500;
+    letter-spacing: -0.065em;
+    line-height: 1.07;
+}
+
+.pageHeader h1:focus { outline: none; }
+.introduction { max-width: 53ch; margin: 1.2rem 0 0; color: #586151; font-size: 1.12rem; line-height: 1.7; }
+.projectCount { margin: 1.15rem 0 0; color: #7b806e; font-size: 0.76rem; }
+.projectGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4.5rem 3rem; margin: 0; padding: 0; list-style: none; }
+.projectCard { min-width: 0; scroll-margin-top: 2rem; }
+.projectMedia { display: grid; gap: 0.7rem; margin-bottom: 1.3rem; }
+.mediaFrame { min-width: 0; margin: 0; }
+.mediaFrame > a, .mediaFrame > video { display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; background: #e9e8df; }
+.mediaFrame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mediaFrame video { object-fit: contain; }
+.mediaFrame figcaption { margin-top: 0.5rem; color: #747b6a; font-size: 0.76rem; line-height: 1.5; }
+.projectMeta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: #737b66; font-size: 0.7rem; text-transform: lowercase; }
+.projectCard h2 { margin: 0.55rem 0 0; font-size: clamp(1.55rem, 2.7vw, 2.05rem); font-weight: 500; letter-spacing: -0.04em; line-height: 1.15; text-transform: lowercase; }
+.description { margin: 1rem 0 0; color: #505b4b; font-size: 0.98rem; line-height: 1.8; }
+.materials { display: flex; flex-wrap: wrap; gap: 0.4rem 0.65rem; margin: 1.1rem 0 0; padding: 0; list-style: none; color: #737c65; font-size: 0.71rem; line-height: 1.5; text-transform: lowercase; }
+.materials li:not(:last-child)::after { margin-left: 0.65rem; content: '·'; color: #a2a78f; }
+.projectLinks { display: flex; flex-wrap: wrap; gap: 0.45rem 1.2rem; margin: 1.15rem 0 0; padding: 0; list-style: none; }
+.projectLinks a, .documentLink { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 40px; color: #34472f; font-size: 0.8rem; line-height: 1.45; text-decoration-thickness: 1px; text-underline-offset: 0.3rem; text-transform: lowercase; }
+.projectLinks a:hover, .documentLink:hover { color: #101c0f; }
+.placeholder, .graphCover { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.65rem; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; background: #eae5d8; }
+.placeholder > span { color: #81725c; font-family: Georgia, serif; font-size: clamp(1.2rem, 2.5vw, 1.7rem); font-style: italic; }
+.placeholder small { color: #8e8572; font-size: 0.71rem; }
+.graphCover { background: #23483b; }
+.graphCover svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: #d3ddbc25; stroke-width: 1; }
+.graphCover .graphCurve { stroke: #d1dfb7; stroke-width: 2.4; }
+.graphCover > span { position: absolute; left: 1.2rem; bottom: 1rem; color: #cdd9b5; font-size: 0.8rem; letter-spacing: 0.025em; }
+.pageFooter { margin-top: 4.5rem; padding-top: 1.6rem; border-top: 1px solid #d9ddcd; }
+.categoryPage a:focus-visible { outline: 2px solid #74855c; outline-offset: 5px; }
+
+@media (max-width: 760px) {
+    .categoryPage { padding-top: 1.3rem; }
+    .pageContent { width: calc(100% - 2.2rem); }
+    .pageHeader { padding-block: 1.7rem 2.5rem; }
+    .pageHeader h1 { font-size: clamp(2.6rem, 10vw, 4rem); }
+    .introduction { font-size: 1rem; }
+    .projectGrid { grid-template-columns: 1fr; gap: 3.25rem; }
+    .projectCard h2 { font-size: 1.8rem; }
+    .description { font-size: 0.96rem; }
+    .projectLinks { gap: 0.35rem 1.1rem; }
+    .pageFooter { margin-top: 3rem; }
+}

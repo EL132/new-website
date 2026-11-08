@@ -2,6 +2,79 @@ const projectAsset = filename => `/assets/projects/${filename}`;
 
 export const projects = [
     {
+        id: 'platformer',
+        title: 'Platformer',
+        year: '2023',
+        category: 'little digital worlds',
+        status: 'game file',
+        objectType: 'program',
+        description: 'A 2D platformer built in Python with Pygame. It was a long-form exercise in mechanics, level design, iteration, and the patience required to make a small world feel responsive.',
+        toolsMaterials: ['Python', 'Pygame', 'game design', 'GitHub'],
+        assets: [
+            {
+                type: 'image',
+                src: projectAsset('platformer/cover.png'),
+                alt: 'Illustrated Platformer title art showing a red-haired character holding an axe in a dark forest.',
+            },
+        ],
+        links: [
+            { label: 'website', href: 'https://el132.github.io/platformer/' },
+            { label: 'GitHub repo', href: 'https://github.com/EL132/platformer' },
+        ],
+    },
+    {
+        id: 'memory-assistant',
+        title: 'Memory Assistant',
+        year: '2023',
+        category: 'little digital worlds',
+        status: 'search tool',
+        objectType: 'app window',
+        description: 'An AI-powered search tool I built with one friend to study technical interviews using our own notes. We made our own vector database from those notes and had an LLM query it for relevant chunks.',
+        toolsMaterials: ['vector database', 'LLM retrieval', 'notes', 'React'],
+        assets: [
+            {
+                type: 'image',
+                src: projectAsset('memory-assistant/cover.png'),
+                alt: 'An orange presentation slide introducing Memory Assistant as an AI-powered search tool built from personal notes.',
+            },
+        ],
+        links: [
+            { label: 'website', href: 'https://memory-assistant-97ft.vercel.app/' },
+            { label: 'GitHub repo', href: 'https://github.com/EL132/Memory-Assistant' },
+        ],
+    },
+    {
+        id: 'velox',
+        title: 'Velox',
+        year: '2026',
+        category: 'little digital worlds',
+        status: 'build record',
+        objectType: 'media report',
+        description: 'A project that sits between software thinking, documentation, and physical build work. The archive is a final documentation record and presentation rather than a clean app screen.',
+        toolsMaterials: ['documentation', 'presentation', 'prototyping', 'systems'],
+        assets: [
+            {
+                type: 'image',
+                src: projectAsset('velox.png'),
+                alt: 'A Velox mobile timer screen over a bicycle camera view, showing total time, lap times, and workout controls.',
+            },
+        ],
+        links: [
+            {
+                label: 'final documentation',
+                href: 'https://drive.google.com/file/d/1mgLgtn-AYqSbxKcQG4RzeNMTVyQoo-So/view?usp=sharing',
+            },
+            {
+                label: 'final presentation',
+                href: 'https://docs.google.com/presentation/d/10zGGX9PskK93Dc0x3y_quYG82D4PlT6WuavwXX2TNPE/edit?usp=sharing',
+            },
+            {
+                label: 'video - skip to 1:00',
+                href: 'https://drive.google.com/file/d/1hw9Fc-DkTIH28F99Bg1OGOJVw5I0fcbp/view?resourcekey',
+            },
+        ],
+    },
+    {
         id: 'focuscalc',
         title: 'FocusCalc',
         year: '2026',
@@ -36,79 +109,6 @@ export const projects = [
         ],
     },
     {
-        id: 'memory-assistant',
-        title: 'Memory Assistant',
-        year: '2023',
-        category: 'little digital worlds',
-        status: 'search tool',
-        objectType: 'app window',
-        description: 'An AI-powered search tool I built with one friend to study technical interviews using our own notes. We made our own vector database from those notes and had an LLM query it for relevant chunks.',
-        toolsMaterials: ['vector database', 'LLM retrieval', 'notes', 'React'],
-        assets: [
-            {
-                type: 'image',
-                src: projectAsset('memory-assistant/cover.png'),
-                alt: 'An orange presentation slide introducing Memory Assistant as an AI-powered search tool built from personal notes.',
-            },
-        ],
-        links: [
-            { label: 'website', href: 'https://memory-assistant-97ft.vercel.app/' },
-            { label: 'GitHub repo', href: 'https://github.com/EL132/Memory-Assistant' },
-        ],
-    },
-    {
-        id: 'platformer',
-        title: 'Platformer',
-        year: '2023',
-        category: 'little digital worlds',
-        status: 'game file',
-        objectType: 'program',
-        description: 'A 2D platformer built in Python with Pygame. It was a long-form exercise in mechanics, level design, iteration, and the patience required to make a small world feel responsive.',
-        toolsMaterials: ['Python', 'Pygame', 'game design', 'GitHub'],
-        assets: [
-            {
-                type: 'image',
-                src: projectAsset('platformer/cover.png'),
-                alt: 'Illustrated Platformer title art showing a red-haired character holding an axe in a dark forest.',
-            },
-        ],
-        links: [
-            { label: 'website', href: 'https://el132.github.io/platformer/' },
-            { label: 'GitHub repo', href: 'https://github.com/EL132/platformer' },
-        ],
-    },
-    {
-        id: 'velox',
-        title: 'Velox',
-        year: '2026',
-        category: 'true tinkering',
-        status: 'build record',
-        objectType: 'media report',
-        description: 'A project that sits between software thinking, documentation, and physical build work. The archive is a final documentation record and presentation rather than a clean app screen.',
-        toolsMaterials: ['documentation', 'presentation', 'prototyping', 'systems'],
-        assets: [
-            {
-                type: 'image',
-                src: projectAsset('velox.png'),
-                alt: 'A Velox mobile timer screen over a bicycle camera view, showing total time, lap times, and workout controls.',
-            },
-        ],
-        links: [
-            {
-                label: 'final documentation',
-                href: 'https://drive.google.com/file/d/1mgLgtn-AYqSbxKcQG4RzeNMTVyQoo-So/view?usp=sharing',
-            },
-            {
-                label: 'final presentation',
-                href: 'https://docs.google.com/presentation/d/10zGGX9PskK93Dc0x3y_quYG82D4PlT6WuavwXX2TNPE/edit?usp=sharing',
-            },
-            {
-                label: 'video - skip to 1:00',
-                href: 'https://drive.google.com/file/d/1hw9Fc-DkTIH28F99Bg1OGOJVw5I0fcbp/view?resourcekey',
-            },
-        ],
-    },
-    {
         id: 'pigeon-post',
         title: 'Pigeon Post',
         year: '2026',
@@ -118,6 +118,11 @@ export const projects = [
         description: 'A 2-way communication device made for my partner to help us introduce novelty into our relationship at distance.',
         toolsMaterials: ['Design', 'CAD', 'embedded systems', 'laser cutting'],
         assets: [
+            {
+                type: 'image',
+                src: projectAsset('pigeon-post-pair.png'),
+                alt: 'The finished Pigeon Post pair, showing the LCD front, side door, blue-lit windows and laser-cut joints.',
+            },
             {
                 type: 'image',
                 src: projectAsset('pigeon-post.jpg'),

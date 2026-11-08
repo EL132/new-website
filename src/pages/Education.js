@@ -12,7 +12,7 @@ const learningLinkedInPostUrl = 'https://www.linkedin.com/feed/update/urn:li:act
 const conceptLearningGraphUrl = 'https://docs.google.com/document/d/1uiXGrpnbJpg5JNJB2gat7x8T5anvRnFS44efFaX9yDk/edit?usp=sharing';
 const canvasUrl = 'https://site.instructure.com/login/canvas';
 const contactUrl = 'https://www.linkedin.com/in/elias-lind/overlay/contact-info/';
-const academicAiPlaybookUrl = 'https://c14750.wpmucdn.com/5843/files/2026/08/Georgia-Tech-Academic-AI-Playbook-2026-Edition.pdf';
+const academicAiPlaybookUrl = 'https://sites.gatech.edu/academic-ai-playbook/';
 const academicAiStrategyArticleUrl = 'https://news.gatech.edu/news/2026/08/31/academic-ai-strategy-establishes-shared-vision-teaching-and-learning-georgia-tech';
 const lockdownDesmosUrl = 'https://lockdown-desmos.vercel.app/';
 const openAiEducationUrl = 'https://openai.com/education/';
@@ -153,62 +153,11 @@ function Education() {
                 </p>
             </section>
 
-            <section className={styles.educationSection} aria-labelledby="education-background-title">
-                <h2 id="education-background-title">My education background</h2>
-                <p>
-                    Most of what I know about education has come from doing the work: explaining,
-                    listening, designing, revising, and watching where learners get stuck.
-                </p>
-
-                <div className={styles.experienceList}>
-                    {backgroundExperiences.map(experience => (
-                        <article className={styles.experience} key={experience.title}>
-                            <h3>{experience.title}</h3>
-                            <p className={styles.detail}>{experience.detail}</p>
-                            <p>{experience.description}</p>
-                            {experience.links.some(link => link.description) ? (
-                                <ul className={styles.resourceList}>
-                                    {experience.links.map(link => (
-                                        <li key={link.label}>
-                                            <OutboundLink
-                                                href={link.href}
-                                                destination={link.destination}
-                                                context="education-background"
-                                            >
-                                                {link.label}
-                                            </OutboundLink>
-                                            {' — '}{link.description}
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : experience.links.length ? (
-                                <p className={styles.linkList}>
-                                    {experience.links.map((link, index) => (
-                                        <span key={link.label}>
-                                            {index > 0 ? ' · ' : ''}
-                                            <OutboundLink
-                                                href={link.href}
-                                                destination={link.destination}
-                                                context="education-background"
-                                            >
-                                                {link.label}
-                                            </OutboundLink>
-                                        </span>
-                                    ))}
-                                </p>
-                            ) : null}
-                        </article>
-                    ))}
-                </div>
-            </section>
-
             <section className={styles.educationSection} aria-labelledby="education-notes-title">
                 <h2 id="education-notes-title">Education thoughts and involvement</h2>
                 <p>
-                    This is a collection of media that I try and update regularly. It&apos;s all media
-                    I&apos;ve consumed that has been important enough to influence the way I think
-                    about education. Along with each piece of media is a little blog post of my
-                    thoughts on the content.
+                    I&apos;ve been trying to get better about writing my thoughts down and thought this
+                    to be a nice forum to share this information ᵕ̈ AKA: blogs!
                 </p>
 
                 <div className={styles.noteList}>
@@ -340,6 +289,55 @@ function Education() {
                             Talk education with me
                         </OutboundLink>
                     </p>
+                </div>
+            </section>
+
+            <section className={styles.educationSection} aria-labelledby="education-background-title">
+                <h2 id="education-background-title">My education background</h2>
+                <p>
+                    Most of what I know about education has come from doing the work: explaining,
+                    listening, designing, revising, and watching where learners get stuck.
+                </p>
+
+                <div className={styles.experienceList}>
+                    {backgroundExperiences.map(experience => (
+                        <article className={styles.experience} key={experience.title}>
+                            <h3>{experience.title}</h3>
+                            <p className={styles.detail}>{experience.detail}</p>
+                            <p>{experience.description}</p>
+                            {experience.links.some(link => link.description) ? (
+                                <ul className={styles.resourceList}>
+                                    {experience.links.map(link => (
+                                        <li key={link.label}>
+                                            <OutboundLink
+                                                href={link.href}
+                                                destination={link.destination}
+                                                context="education-background"
+                                            >
+                                                {link.label}
+                                            </OutboundLink>
+                                            {' — '}{link.description}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : experience.links.length ? (
+                                <p className={styles.linkList}>
+                                    {experience.links.map((link, index) => (
+                                        <span key={link.label}>
+                                            {index > 0 ? ' · ' : ''}
+                                            <OutboundLink
+                                                href={link.href}
+                                                destination={link.destination}
+                                                context="education-background"
+                                            >
+                                                {link.label}
+                                            </OutboundLink>
+                                        </span>
+                                    ))}
+                                </p>
+                            ) : null}
+                        </article>
+                    ))}
                 </div>
             </section>
         </main>

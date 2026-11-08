@@ -46,6 +46,45 @@
     margin-top: 1.35rem;
 }
 
+.freireFigure {
+    margin: 2rem 0;
+}
+
+.freireFigure img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-inline: auto;
+}
+
+.freireFigure figcaption {
+    margin-top: 0.65rem;
+    color: rgba(0, 0, 0, 0.58);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.freirePortrait {
+    width: min(100%, 420px);
+    margin-inline: auto;
+}
+
+.freirePortrait img {
+    width: 100%;
+}
+
+.freireThoughts {
+    margin: 1.35rem 0;
+    padding-left: 1.5rem;
+    font-size: 1rem;
+    line-height: 1.7;
+}
+
+.freireThoughts li + li {
+    margin-top: 0.9rem;
+}
+
 .articleBody h2 {
     margin: 3.25rem 0 1rem;
     font-size: 1.25rem;

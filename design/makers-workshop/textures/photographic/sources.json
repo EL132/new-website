@@ -124,5 +124,26 @@
     "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_03/oak_veneer_03_rough_1k.jpg",
     "file": "design/makers-workshop/textures/photographic/oak_veneer_03_roughness.jpg",
     "license": "CC0 / Poly Haven"
+  },
+  {
+    "asset": "forest_leaves_02",
+    "map": "basecolor",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/forest_leaves_02/forest_leaves_02_diffuse_2k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_leaves_02_basecolor.jpg",
+    "license": "CC0"
+  },
+  {
+    "asset": "forest_leaves_02",
+    "map": "normal",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_02/forest_leaves_02_nor_gl_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_leaves_02_normal.jpg",
+    "license": "CC0"
+  },
+  {
+    "asset": "forest_leaves_02",
+    "map": "roughness",
+    "source": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_leaves_02/forest_leaves_02_rough_1k.jpg",
+    "file": "design/makers-workshop/textures/photographic/forest_leaves_02_roughness.jpg",
+    "license": "CC0"
   }
 ]

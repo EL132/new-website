@@ -58,7 +58,7 @@ export default function WorldReader({ selection, onProject, onCategory, onSize }
 
     return (
         <group ref={groupRef} position={readerPosition} onClick={event => event.stopPropagation()}>
-            <mesh geometry={frame} castShadow>
+            <mesh geometry={frame}>
                 <meshStandardMaterial color="#5a422a" roughness={0.85} />
             </mesh>
             <mesh
