@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
+import { Canvas, events, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { ACESFilmicToneMapping, Color, PCFShadowMap, PMREMGenerator } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -314,16 +314,26 @@ function SceneContents({ focusedTarget, onCategory, onReady, onProgress, onError
                 <WorldSigns onCategory={onCategory} activeArea={activeArea} onHover={onHover} /></> : null}
             {displayMode ? <ExperienceStage mode={displayMode} active={mode === displayMode} reducedMotion={reducedMotion} {...experience} /> : null}
             <Suspense fallback={null}><WorkspaceAssetExport workspace={displayMode}/></Suspense>
-            <FocusCameraRig mode={mode} pageSide={experience.pageSide} partId={experience.partId} gesture={experience.gesture} reducedMotion={reducedMotion}
+            <FocusCameraRig mode={mode} pageSide={experience.pageSide} focusPaper={Boolean(experience.focusPaper)} gesture={experience.gesture} reducedMotion={reducedMotion}
                 onControlStart={onControlStart} onControlEnd={onControlEnd} onTransition={onTransition} />
             <ContactLighting />
         </>
     );
 }
 
+// A marker is drawn above the room, even after orbiting past another desk.
+// Route its clicks before the geometry behind it.
+const workshopEvents = state => ({
+    ...events(state),
+    filter: hits => {
+        const marker = hits.find(hit => hit.object.userData.workshopMarker);
+        return marker ? [marker] : hits;
+    },
+});
+
 export default function WorkshopScene(props) {
     return (
-        <Canvas orthographic shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]}
+        <Canvas orthographic events={workshopEvents} shadows={{ type: PCFShadowMap }} frameloop="demand" dpr={[1, 1.5]}
             camera={{ position: initialPosition.toArray(), near: 0.1, far: 200, zoom: 40 }}
             gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: ACESFilmicToneMapping, toneMappingExposure: 0.85 }}
             aria-hidden="true"><SceneContents {...props} /></Canvas>

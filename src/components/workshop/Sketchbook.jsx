@@ -31,14 +31,14 @@ function textureFrom(canvas, anisotropy) {
     texture.anisotropy = anisotropy;
     return texture;
 }
-function usePageBundle(index, images, reveal, mobile, anisotropy) {
+function usePageBundle(index, images, reveal, pageSide, anisotropy) {
     const bundle = useMemo(() => {
         if (index === null) return null;
-        const next = createBookSpread(index, { images, reveal, mobile });
+        const next = createBookSpread(index, { images, reveal, pageSide });
         next.left.texture = textureFrom(next.left.canvas, anisotropy);
         next.right.texture = textureFrom(next.right.canvas, anisotropy);
         return next;
-    }, [index, images, reveal, mobile, anisotropy]);
+    }, [index, images, reveal, pageSide, anisotropy]);
     useEffect(() => () => {
         bundle?.left.texture.dispose(); bundle?.right.texture.dispose();
     }, [bundle]);
@@ -97,8 +97,9 @@ function deformTurn(front, back, progress, direction, dragged = false) {
     back.attributes.position.needsUpdate = true; back.computeVertexNormals();
 }
 function PaperMaterial({ texture, side = FrontSide }) {
-    return <meshStandardMaterial map={texture} roughness={.98} metalness={0} side={side}
-        emissive="#ffffff" emissiveMap={texture} emissiveIntensity={.22} toneMapped={false} />;
+    // Keep the ink and paper contrast steady under the desk lamp as the page curls.
+    return <meshStandardMaterial map={texture} color="#776856" roughness={.98} metalness={0} side={side}
+        emissive="#ffffff" emissiveMap={texture} emissiveIntensity={.82} toneMapped={false} />;
 }
 function PageFace({ page, x, onDown, onMove, onUp, onClick, disabled, cursor }) {
     return <mesh name={x < 0 ? 'Left printed page' : 'Right printed page'} position={[x, PAGE_Y, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow
@@ -159,9 +160,8 @@ function ClothSample({ kind, lifted, onClick, reducedMotion, active }) {
 
 /** A physical book in local X/Z coordinates. The host positions the book and camera. */
 export default function Sketchbook({ projectId, onProject, onClose, reducedMotion = false,
-    onGesture, onInspect, active = true, spreadIndex, onSpread }) {
-    const { gl, invalidate, size } = useThree();
-    const mobile = size.width < 700;
+    onGesture, onInspect, active = true, pageSide, spreadIndex, onSpread }) {
+    const { gl, invalidate } = useThree();
     const anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
     const initialIndex = Number.isInteger(spreadIndex) ? clamp(spreadIndex, 0, bookSpreads.length - 1) : spreadForProject(projectId);
     const [index, setIndex] = useState(initialIndex);
@@ -170,12 +170,12 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
     const [sampleLifted, setSampleLifted] = useState(false);
     const indexRef = useRef(index); const motion = useRef(null); const drag = useRef(null);
     const leftGroup = useRef(); const openness = useRef(reducedMotion && active ? 1 : 0); const openTarget = useRef(active ? 1 : 0);
-    const activeRef = useRef(active); const closing = useRef(false); const ignoreClickUntil = useRef(0);
+    const activeRef = useRef(active); const closing = useRef(false); const draggingCorner = useRef(false);
     const expectedProject = useRef(undefined); const queuedIndex = useRef(null);
     const callbacks = useRef({ onProject, onClose, onGesture, onInspect, onSpread, projectId, reducedMotion });
     callbacks.current = { onProject, onClose, onGesture, onInspect, onSpread, projectId, reducedMotion };
-    const current = usePageBundle(index, images, sampleLifted, mobile, anisotropy);
-    const target = usePageBundle(turn?.to ?? null, images, false, mobile, anisotropy);
+    const current = usePageBundle(index, images, sampleLifted, pageSide, anisotropy);
+    const target = usePageBundle(turn?.to ?? null, images, false, pageSide, anisotropy);
     const surfaces = useMemo(() => ({ front: makeTurnGeometry(), back: makeTurnGeometry(true) }), []);
     const shapes = useMemo(() => {
         const coverLabel = new PlaneGeometry(1.10, 1.50);
@@ -200,7 +200,11 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
     useEffect(() => () => Object.values(decor).forEach(texture => texture.dispose()), [decor]);
     useEffect(() => {
         let mounted = true;
-        const sources = craftProjects.flatMap(project => project.assets.filter(asset => asset.type === 'image').map(asset => asset.src));
+        // The full-size gallery photos load on demand in ProjectGallery.
+        const sources = craftProjects.flatMap(project => [
+            ...project.assets.filter(asset => asset.type === 'image').map(asset => asset.src),
+            ...(project.previewIndices || []).map(i => project.gallery[i].thumbnail),
+        ]);
         const pending = sources.map(src => {
             const image = new Image(); image.onload = () => { if (mounted) { setImages(previous => ({ ...previous, [src]: image })); invalidate(); } };
             image.src = src; return image;
@@ -222,6 +226,7 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
         setSampleLifted(false);
         if (callbacks.current.reducedMotion) { commit(next); invalidate(); return false; }
         const state = { from: indexRef.current, to: next, direction: next > indexRef.current ? 1 : -1, progress: 0, target: dragging ? 0 : 1, dragging };
+        callbacks.current.onGesture?.(true);
         motion.current = state; setTurn({ from: state.from, to: state.to, direction: state.direction });
         deformTurn(surfaces.front, surfaces.back, 0, state.direction, dragging); invalidate(); return true;
     }, [commit, invalidate, surfaces]);
@@ -247,13 +252,13 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
     }, [gl]);
 
     const releaseDrag = useCallback((event, cancelled = false) => {
-        if (!drag.current) { callbacks.current.onGesture?.(false); return; }
+        if (!drag.current) return;
         const moved = drag.current.moved;
         try { event?.target?.releasePointerCapture?.(drag.current.pointerId); } catch (_) { /* Pointer already released by the browser. */ }
         drag.current = null;
         const state = motion.current;
         if (state) { state.dragging = false; state.target = !cancelled && (moved < 7 || state.progress > .26) ? 1 : 0; }
-        callbacks.current.onGesture?.(false); cursor('grab'); invalidate();
+        cursor('grab'); invalidate();
     }, [cursor, invalidate]);
     useEffect(() => {
         const release = event => { if (drag.current) releaseDrag(event); };
@@ -276,7 +281,7 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
             }
             deformTurn(surfaces.front, surfaces.back, state.progress, state.direction, state.dragging);
             if (!state.dragging && state.progress === state.target) {
-                motion.current = null; setTurn(null);
+                motion.current = null; setTurn(null); callbacks.current.onGesture?.(false);
                 if (state.target === 1) commit(state.to);
                 const queued = queuedIndex.current; queuedIndex.current = null;
                 if (queued !== null && queued !== indexRef.current) navigate(queued);
@@ -291,14 +296,15 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
         return page.hitRegions.find(hit => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height);
     };
     const down = (event, page) => {
+        draggingCorner.current = false;
         if (!activeRef.current || openness.current < .96 || motion.current) return;
         const hit = hitAt(event, page);
         if (hit?.action !== 'turn' || callbacks.current.reducedMotion) return;
         const next = indexRef.current + hit.direction;
         if (!navigate(next, true)) return;
-        ignoreClickUntil.current = Date.now() + 900;
+        draggingCorner.current = true;
         drag.current = { x: event.clientX, moved: 0, pointerId: event.pointerId, direction: hit.direction };
-        callbacks.current.onGesture?.(true); cursor('grabbing');
+        cursor('grabbing');
         try { event.target.setPointerCapture(event.pointerId); } catch (_) { /* Click-to-turn still works when capture is unavailable. */ }
     };
     const move = (event, page) => {
@@ -307,16 +313,23 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
             drag.current.moved = Math.max(drag.current.moved, Math.abs(dx));
             motion.current.progress = clamp(-dx * drag.current.direction / Math.max(120, gl.domElement.clientWidth * .24), 0, .995);
             invalidate(); cursor('grabbing');
-        } else cursor(hitAt(event, page) ? 'pointer' : 'zoom-in');
+        } else {
+            const focused = pageSide === 'left' ? page === current.left : pageSide === 'right' && page === current.right;
+            cursor(hitAt(event, page) ? 'pointer' : focused ? 'zoom-out' : 'zoom-in');
+        }
     };
     const action = (event, page, side) => {
-        if (!activeRef.current || closing.current || openness.current < .96 || motion.current || Date.now() < ignoreClickUntil.current || event.delta >= 6) return;
+        if (!activeRef.current || closing.current || openness.current < .96 || motion.current || draggingCorner.current || event.delta >= 6) return;
         const hit = hitAt(event, page);
-        if (!hit) { callbacks.current.onInspect?.({ kind: 'page', side }); return; }
+        if (!hit || hit.action === 'page') { callbacks.current.onInspect?.({ kind: 'page', side: hit?.side || side }); return; }
         if (hit.action === 'turn') navigate(indexRef.current + hit.direction);
-        if (hit.action === 'contents') navigate(0);
+        if (hit.action === 'contents') {
+            if (pageSide) callbacks.current.onInspect?.({ kind: 'page', side: pageSide });
+            navigate(0);
+        }
         if (hit.action === 'project') navigate(spreadForProject(hit.projectId));
         if (hit.action === 'spread') navigate(hit.index);
+        if (hit.action === 'gallery') callbacks.current.onInspect?.({ kind: 'gallery', index: hit.index });
         if (hit.action === 'sample') { setSampleLifted(value => !value); invalidate(); }
         if (hit.action === 'image') {
             const project = craftProjects.find(item => item.id === hit.projectId);
@@ -362,10 +375,11 @@ export default function Sketchbook({ projectId, onProject, onClose, reducedMotio
         </group>}
         {!turn && current.sample && active && <ClothSample kind={current.sample} lifted={sampleLifted} reducedMotion={reducedMotion} active={active}
             onClick={() => { setSampleLifted(value => !value); invalidate(); }} />}
-        <group name="Close-book ribbon" position={[1.375, .171, -.64]}>
-            <mesh position={[0, -.013, 0]} castShadow={false}><boxGeometry args={[.206, .018, .365]} /><meshStandardMaterial color="#53644b" roughness={.97} /></mesh>
-            <mesh rotation={[-Math.PI / 2, 0, 0]} onPointerDown={stop} onClick={requestClose}>
-                <planeGeometry args={[.206, .365]} /><meshBasicMaterial map={decor.bookmark} toneMapped={false} />
+        <group name="Close-book ribbon" position={[pageSide === 'left' ? -1.378 : 1.378, .171, -.64]}>
+            <mesh position={[0, -.013, 0]} castShadow={false}><boxGeometry args={[.224, .018, .365]} /><meshStandardMaterial color="#354936" roughness={.97} /></mesh>
+            <mesh rotation={[-Math.PI / 2, 0, 0]} onPointerDown={stop} onClick={requestClose}
+                onPointerMove={event => { stop(event); cursor('pointer'); }} onPointerOut={() => cursor('grab')}>
+                <planeGeometry args={[.224, .365]} /><meshBasicMaterial map={decor.bookmark} toneMapped={false} />
             </mesh>
         </group>
     </group>;

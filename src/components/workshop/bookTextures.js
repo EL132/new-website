@@ -9,6 +9,7 @@ export const bookSpreads = [
     { id: 'sweatshirt-notes', title: 'Sweatshirt · material notes', projectId: 'embroidered-sweatshirt', kind: 'materials' },
     { id: 'towels', title: 'Embroidered Kitchen Towels', projectId: 'embroidered-kitchen-towels', kind: 'finished' },
     { id: 'towels-notes', title: 'Towels · material notes', projectId: 'embroidered-kitchen-towels', kind: 'materials' },
+    { id: 'bench', title: 'Wooden bench', projectId: 'wooden-bench', kind: 'gallery' },
     { id: 'table', title: 'Woodworking Table', projectId: 'woodworking-table', kind: 'pending' },
     { id: 'mallet', title: 'Wooden Mallet', projectId: 'wooden-mallet', kind: 'pending' },
 ];
@@ -17,8 +18,8 @@ export const spreadForProject = id => Math.max(0, bookSpreads.findIndex(spread =
 const W = BOOK_PAGE_WIDTH;
 const H = BOOK_PAGE_HEIGHT;
 const INK = '#222b24';
-const MUTED = '#515a4d';
-const WINE = '#77454a';
+const MUTED = '#374336';
+const WINE = '#702f40';
 const PAPER = '#f3edde';
 const SANS = 'Arial, Helvetica, sans-serif';
 const SERIF = 'Georgia, "Times New Roman", serif';
@@ -37,9 +38,9 @@ function wrap(ctx, text, width) {
     });
     return lines;
 }
-function paragraph(ctx, text, x, y, width, size = 42, leading = 58, color = INK, maxLines = 20) {
+function paragraph(ctx, text, x, y, width, size = 42, leading = 58, color = INK) {
     font(ctx, size); ctx.fillStyle = color;
-    const lines = wrap(ctx, text, width).slice(0, maxLines);
+    const lines = wrap(ctx, text, width);
     lines.forEach((line, i) => ctx.fillText(line, x, y + i * leading));
     return y + lines.length * leading;
 }
@@ -50,14 +51,14 @@ function rule(ctx, y, x = 72, width = W - 144) {
 function rounded(ctx, x, y, width, height, r = 12) {
     ctx.beginPath(); ctx.roundRect(x, y, width, height, r);
 }
-function label(ctx, text, x, y, size = 30, color = MUTED) {
+function label(ctx, text, x, y, size = 39, color = MUTED) {
     font(ctx, size, 600); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 function button(ctx, hits, text, x, y, width, action, extra = {}) {
-    ctx.fillStyle = '#f8f3e8'; ctx.strokeStyle = '#b1a382'; ctx.lineWidth = 2;
-    rounded(ctx, x, y, width, 76, 10); ctx.fill(); ctx.stroke();
-    label(ctx, text, x + 23, y + 19, 36, INK);
-    hits.push({ x, y, width, height: 76, action, ...extra });
+    ctx.fillStyle = '#faf7ec'; ctx.strokeStyle = '#887456'; ctx.lineWidth = 3;
+    rounded(ctx, x, y, width, 90, 10); ctx.fill(); ctx.stroke();
+    label(ctx, text, x + 26, y + 24, 42, WINE);
+    hits.push({ x, y, width, height: 90, action, ...extra });
 }
 function page(side) {
     // The mesh still uses logical 960×1280 coordinates for its UV hit regions.
@@ -74,11 +75,8 @@ function page(side) {
     ctx.fillStyle = shade; ctx.fillRect(0, 0, W, H);
     return { canvas, ctx, hitRegions: [] };
 }
-function photo(ctx, project, images, rect, detail = false) {
+function photo(ctx, project, images, rect, detail = false, asset = project.assets[0]) {
     const { x, y, width, height } = rect;
-    ctx.save(); rounded(ctx, x, y, width, height, 6); ctx.clip();
-    ctx.fillStyle = '#dfd7c4'; ctx.fillRect(x, y, width, height);
-    const asset = project?.assets.find(item => item.type === 'image');
     const image = asset && images[asset.src];
     if (image?.naturalWidth) {
         let sx = 0; let sy = 0; let sw = image.naturalWidth; let sh = image.naturalHeight;
@@ -87,12 +85,14 @@ function photo(ctx, project, images, rect, detail = false) {
             sx = crop[0] * sw; sy = crop[1] * sh; sw *= crop[2]; sh *= crop[3];
         }
         const fit = Math.min(width / sw, height / sh);
-        ctx.drawImage(image, sx, sy, sw, sh, x + (width - sw * fit) / 2, y + (height - sh * fit) / 2, sw * fit, sh * fit);
+        const dx = x + (width - sw * fit) / 2; const dy = y + (height - sh * fit) / 2;
+        ctx.drawImage(image, sx, sy, sw, sh, dx, dy, sw * fit, sh * fit);
+        ctx.strokeStyle = '#b8ad93'; ctx.lineWidth = 2;
+        ctx.strokeRect(dx, dy, sw * fit, sh * fit);
     } else {
-        label(ctx, 'photograph loading', x + 28, y + height / 2, 32);
+        ctx.fillStyle = '#dfd7c4'; ctx.fillRect(x, y, width, height);
+        if (width > 400) label(ctx, 'photograph loading', x + 28, y + height / 2);
     }
-    ctx.restore();
-    ctx.strokeStyle = '#b8ad93'; ctx.lineWidth = 2; rounded(ctx, x, y, width, height, 6); ctx.stroke();
     return asset;
 }
 function drawing(ctx, id, x, y, width, height) {
@@ -111,21 +111,38 @@ function drawing(ctx, id, x, y, width, height) {
     }
     ctx.restore();
 }
-function footer(result, index, side, mobile) {
+function footer(result, index, side, focused) {
     const { ctx, hitRegions: hits } = result;
-    rule(ctx, 1160); label(ctx, `${String(index * 2 + (side === 'left' ? 1 : 2)).padStart(2, '0')}   /   sawdust & stitches`, 74, 1186, 30);
-    label(ctx, mobile ? 'tap the page to read closer' : 'tap a page to look closer', 74, 1128, 29);
-    if (index > 0) hits.push({ x: 0, y: 1167, width: 255, height: 113, action: 'turn', direction: -1 });
-    if (index < bookSpreads.length - 1) hits.push({ x: W - 255, y: 1167, width: 255, height: 113, action: 'turn', direction: 1 });
-    if (index > 0) label(ctx, '←', 81, 1233, 35, INK);
-    if (index < bookSpreads.length - 1) label(ctx, 'turn page  ↗', W - 246, 1224, 31, INK);
-    // The real mesh corner can be grabbed; the printed corner makes it discoverable.
-    if (side === 'right' && index < bookSpreads.length - 1) {
-        ctx.fillStyle = '#d7c7a7'; ctx.beginPath(); ctx.moveTo(W, H - 87); ctx.lineTo(W - 87, H); ctx.lineTo(W, H); ctx.fill();
+    const left = side === 'left';
+    const direction = left ? -1 : 1;
+    const outer = left ? 0 : 640;
+    const inner = W - 320 - outer;
+    const folio = String(index * 2 + (left ? 1 : 2)).padStart(2, '0');
+    const canTurn = left ? index > 0 : index < bookSpreads.length - 1;
+    const region = { y: 1128, width: 320, height: H - 1128 };
+    rule(ctx, region.y, 48, W - 96);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = WINE;
+    rounded(ctx, 326, 1150, 308, 104, 10); ctx.fill();
+    label(ctx, focused ? 'Both pages' : 'Read page', W / 2, 1180, 44, PAPER);
+    hits.push({ ...region, x: 320, action: 'page', side });
+    if (canTurn) {
+        label(ctx, left ? '← Previous' : 'Next →', outer + 160, 1181, 44, INK);
+        hits.push({ ...region, x: outer, action: 'turn', direction });
+        // A dog-ear marks the actual draggable corner.
+        const edge = left ? 0 : W;
+        ctx.fillStyle = '#cdb890'; ctx.beginPath();
+        ctx.moveTo(edge, H - 61); ctx.lineTo(edge - direction * 61, H); ctx.lineTo(edge, H); ctx.fill();
     }
+    if (focused) {
+        label(ctx, left ? 'Right page →' : '← Left page', inner + 160, 1182, 41, WINE);
+        hits.push({ ...region, x: inner, action: 'page', side: left ? 'right' : 'left' });
+    }
+    if (!focused || !canTurn) label(ctx, `${folio} / ${bookSpreads.length * 2}`, (focused ? outer : inner) + 160, 1184, 38);
+    ctx.textAlign = 'left';
 }
 function contents(left, right, images) {
-    label(left.ctx, 'FIELD NOTES  /  2026', 77, 88, 31);
+    label(left.ctx, 'FIELD NOTES  /  2026', 77, 88, 39, WINE);
     font(left.ctx, 93, 400, true); left.ctx.fillStyle = INK;
     left.ctx.fillText('Sawdust', 75, 190); left.ctx.fillText('& stitches', 75, 296);
     rule(left.ctx, 440);
@@ -134,83 +151,129 @@ function contents(left, right, images) {
     left.ctx.strokeStyle = WINE; left.ctx.lineWidth = 4; left.ctx.beginPath();
     left.ctx.moveTo(138, 923); left.ctx.bezierCurveTo(710, 790, 704, 1110, 340, 1020); left.ctx.bezierCurveTo(172, 970, 306, 846, 480, 901); left.ctx.stroke();
     left.ctx.strokeStyle = '#6b756b'; left.ctx.lineWidth = 5; left.ctx.beginPath(); left.ctx.moveTo(448, 956); left.ctx.lineTo(722, 767); left.ctx.stroke();
-    label(left.ctx, 'a working sketchbook', 80, 750, 35);
-    label(right.ctx, 'CONTENTS', 75, 79, 31);
-    font(right.ctx, 70, 400, true); right.ctx.fillStyle = INK; right.ctx.fillText('Things I make', 73, 132);
+    label(left.ctx, 'a working sketchbook', 80, 766, 42);
+    label(right.ctx, 'CONTENTS', 75, 69, 39, WINE);
+    font(right.ctx, 70, 400, true); right.ctx.fillStyle = INK; right.ctx.fillText('Things I make', 73, 130);
     craftProjects.forEach((project, index) => {
-        const x = 72; const y = 247 + index * 208; const width = 816; const height = 186;
-        right.ctx.fillStyle = '#f8f3e8'; right.ctx.strokeStyle = '#c3b596'; rounded(right.ctx, x, y, width, height, 8); right.ctx.fill(); right.ctx.stroke();
-        if (project.assets.length) photo(right.ctx, project, images, { x: x + 12, y: y + 12, width: 176, height: 162 });
-        else drawing(right.ctx, project.id, x + 12, y + 12, 176, 162);
-        font(right.ctx, 41, 600); right.ctx.fillStyle = INK;
-        wrap(right.ctx, project.title, 550).slice(0, 2).forEach((line, i) => right.ctx.fillText(line, x + 213, y + 27 + i * 49));
-        label(right.ctx, project.comingSoon ? 'record coming soon' : `${project.year}  ·  embroidery`, x + 214, y + 137, 31);
+        const x = 72; const y = 226 + index * 178; const width = 816; const height = 162;
+        right.ctx.fillStyle = '#f8f3e8'; right.ctx.strokeStyle = '#ac9976'; right.ctx.lineWidth = 3;
+        rounded(right.ctx, x, y, width, height, 8); right.ctx.fill(); right.ctx.stroke();
+        if (project.assets.length) photo(right.ctx, project, images, { x: x + 12, y: y + 12, width: 142, height: 138 });
+        else drawing(right.ctx, project.id, x + 12, y + 12, 142, 138);
+        font(right.ctx, 43, 600); right.ctx.fillStyle = INK;
+        const title = wrap(right.ctx, project.title, 620);
+        const top = y + (title.length === 1 ? 34 : 12);
+        title.forEach((line, i) => right.ctx.fillText(line, x + 172, top + i * 46));
+        label(right.ctx, project.comingSoon ? project.status : `${project.year}  ·  ${project.gallery ? project.status : 'embroidery'}`, x + 172,
+            top + title.length * 46 + 7, 38, project.comingSoon ? WINE : MUTED);
         right.hitRegions.push({ x, y, width, height, action: 'project', projectId: project.id });
     });
 }
 function heading(result, eyebrow, title) {
-    label(result.ctx, eyebrow, 75, 70, 30);
+    label(result.ctx, eyebrow, 75, 62, 38, WINE);
     font(result.ctx, 67, 400, true); result.ctx.fillStyle = INK;
-    const lines = wrap(result.ctx, title, 814).slice(0, 2);
-    lines.forEach((line, i) => result.ctx.fillText(line, 73, 122 + i * 77));
-    return 143 + lines.length * 77;
+    const lines = wrap(result.ctx, title, 814);
+    lines.forEach((line, i) => result.ctx.fillText(line, 73, 128 + i * 77));
+    return 128 + lines.length * 77;
+}
+function photographPage(left, project, images, detail) {
+    const sweatshirt = project.id === 'embroidered-sweatshirt';
+    const title = detail
+        ? (sweatshirt ? 'Guides & yellow thread' : 'Geese & small stitches')
+        : (sweatshirt ? 'A sweatshirt, stitched' : 'Towels for a birthday');
+    const caption = detail ? 'A closer crop of the workshop photograph on the previous spread.'
+        : (sweatshirt ? 'The workshop photograph shows burgundy cloth, yellow patches, chalk guides and a ruler.'
+            : 'The four finished towels, with geese, footprints and a birthday message.');
+    const y = heading(left, detail ? 'LOOKING CLOSER' : 'THE OBJECT', title) + 28;
+    const frame = { x: 70, y, width: 820, height: 900 - y };
+    const asset = photo(left.ctx, project, images, frame, detail);
+    if (asset) left.hitRegions.push({ ...frame, action: 'image', projectId: project.id });
+    paragraph(left.ctx, caption, 77, 932, 806, 44, 55, INK);
+}
+function contentsLink(right) {
+    label(right.ctx, '← contents', 657, 61, 39, WINE);
+    right.hitRegions.push({ x: 608, y: 24, width: 285, height: 98, action: 'contents' });
+}
+function projectControls(right, project) {
+    contentsLink(right);
+    button(right.ctx, right.hitRegions, '←  look closer at the photograph', 74, 1016, 812, 'image', { projectId: project.id });
+}
+function materialsList(ctx, project, y, title) {
+    rule(ctx, y);
+    label(ctx, title, 77, y + 24, 38, WINE);
+    font(ctx, 42);
+    const items = project.toolsMaterials;
+    const all = items.join(' · ');
+    const lines = ctx.measureText(all).width <= 805 ? [all] : [items.slice(0, 2).join(' · '), items.slice(2).join(' · ')];
+    ctx.fillStyle = INK;
+    lines.forEach((line, i) => ctx.fillText(line, 77, y + 78 + i * 51));
 }
 function finished(left, right, project, images, index) {
-    heading(left, 'THE OBJECT', project.id === 'embroidered-sweatshirt' ? 'A sweatshirt, stitched' : 'Towels for a birthday');
-    const asset = photo(left.ctx, project, images, { x: 70, y: 292, width: 820, height: 664 });
-    paragraph(left.ctx, project.id === 'embroidered-sweatshirt' ? 'The workshop photograph: burgundy cloth, yellow patches, chalk guides and a ruler.' : 'The four finished towels, with geese, footprints and a birthday message.', 77, 990, 800, 34, 46, MUTED, 3);
-    if (asset) left.hitRegions.push({ x: 70, y: 292, width: 820, height: 664, action: 'image', projectId: project.id });
-    let y = heading(right, `${project.year}  /  ${project.status.toUpperCase()}`, project.title);
-    y = paragraph(right.ctx, project.description, 76, y + 20, 804, 43, 59, INK, 7) + 23;
-    rule(right.ctx, y); y += 29;
-    label(right.ctx, 'MATERIALS & TOOLS', 77, y, 30); y += 53;
-    paragraph(right.ctx, project.toolsMaterials.join('  ·  '), 77, y, 796, 37, 51, MUTED, 3);
-    button(right.ctx, right.hitRegions, 'thread & fabric notes  →', 74, 945, 812, 'spread', { index: index + 1 });
-    button(right.ctx, right.hitRegions, 'look closer at the photograph  ↗', 74, 1042, 812, 'image', { projectId: project.id });
-    right.hitRegions.push({ x: 72, y: 62, width: 810, height: 60, action: 'contents' });
-    label(right.ctx, '← contents', 718, 69, 28);
+    photographPage(left, project, images, false);
+    const y = heading(right, `${project.year}  /  ${project.status.toUpperCase()}`, project.title);
+    const end = paragraph(right.ctx, project.description, 76, y + 26, 808, 45, 59);
+    materialsList(right.ctx, project, Math.max(end + 32, 596), 'MATERIALS & TOOLS');
+    button(right.ctx, right.hitRegions, 'thread & fabric notes  →', 74, 906, 812, 'spread', { index: index + 1 });
+    projectControls(right, project);
 }
 function materials(left, right, project, images, reveal) {
-    const sweatshirt = project.id === 'embroidered-sweatshirt';
-    heading(left, 'LOOKING CLOSER', sweatshirt ? 'Guides & yellow thread' : 'Geese & small stitches');
-    const asset = photo(left.ctx, project, images, { x: 70, y: 280, width: 820, height: 674 }, true);
-    paragraph(left.ctx, 'A detail crop from the same photograph, rather than a separate process image.', 77, 991, 800, 34, 46, MUTED, 3);
-    if (asset) left.hitRegions.push({ x: 70, y: 280, width: 820, height: 674, action: 'image', projectId: project.id });
-    heading(right, 'MATERIAL NOTES', 'Slow work, visible learning');
-    let y = 310;
-    y = paragraph(right.ctx, sweatshirt ? 'A gift for my partner, and a hands-on embroidery experiment. The photograph keeps the chalk guides and ruler in view alongside the stitched patches.' : 'A small step into making with my hands. I messed up a good bit; patience and repetition became part of the work.', 76, y, 806, 42, 58, INK, 6) + 28;
-    rule(right.ctx, y); y += 32;
-    label(right.ctx, 'FROM THE PROJECT RECORD', 77, y, 29); y += 52;
-    paragraph(right.ctx, project.toolsMaterials.join('  ·  '), 77, y, 805, 37, 52, MUTED, 2);
-    label(right.ctx, 'TOUCH THE CLOTH', 76, 836, 29, WINE);
-    paragraph(right.ctx, reveal ? 'Illustrative cloth & thread. Tap again to set it down.' : 'Lift this swatch to inspect the cloth & thread.', 76, 892, 400, 34, 45, MUTED, 3);
-    right.hitRegions.push({ x: 485, y: 828, width: 405, height: 200, action: 'sample' });
-    button(right.ctx, right.hitRegions, 'look closer at the photograph  ↗', 74, 1042, 812, 'image', { projectId: project.id });
-    right.hitRegions.push({ x: 72, y: 62, width: 810, height: 60, action: 'contents' });
-    label(right.ctx, '← contents', 718, 69, 28);
+    photographPage(left, project, images, true);
+    const y = heading(right, 'MATERIAL NOTES', 'Slow work, visible learning');
+    const copy = project.id === 'embroidered-sweatshirt'
+        ? 'A gift for my partner, and a hands-on embroidery experiment. The photograph keeps the chalk guides and ruler in view alongside the stitched patches.'
+        : 'A small step into making with my hands. I messed up a good bit. Patience and repetition became part of the work.';
+    const end = paragraph(right.ctx, copy, 76, y + 24, 808, 44, 56);
+    materialsList(right.ctx, project, Math.max(end + 24, 565), 'FROM THE PROJECT RECORD');
+    label(right.ctx, 'TOUCH THE CLOTH', 76, 802, 38, WINE);
+    paragraph(right.ctx, reveal ? 'Illustrative cloth & thread. Tap again to set it down.' : 'Lift this swatch to inspect the cloth & thread.', 76, 858, 424, 39, 47);
+    right.hitRegions.push({ x: 72, y: 792, width: 818, height: 218, action: 'sample' });
+    projectControls(right, project);
 }
+
+function gallerySpread(left, right, project, images) {
+    const { gallery, assets: [cover] } = project;
+    heading(right, `${project.year}  /  ${project.status.toUpperCase()}`, project.title);
+    contentsLink(right);
+    const frame = { x: 198, y: 228, width: 564, height: 752 };
+    photo(right.ctx, project, images, frame);
+    right.hitRegions.push({ ...frame, action: 'gallery', index: gallery.indexOf(cover) });
+    button(right.ctx, right.hitRegions, `View all ${gallery.length} photos  →`, 74, 1009, 812, 'gallery', { index: 0 });
+
+    const y = heading(left, 'OCTOBER – DECEMBER', 'From boards to bench');
+    paragraph(left.ctx, project.description, 76, y + 30, 806, 44, 58);
+    rule(left.ctx, 550);
+    label(left.ctx, 'IN THE WORKSHOP', 76, 590, 38, WINE);
+    project.previewIndices.forEach((index, i) => {
+        const rect = { x: 76 + i * 277, y: 664, width: 252, height: 336 };
+        photo(left.ctx, project, images, rect, false, { src: gallery[index].thumbnail });
+        label(left.ctx, gallery[index].date, rect.x, 1030, 38);
+        left.hitRegions.push({ ...rect, action: 'gallery', index });
+    });
+}
+
 function pending(left, right, project) {
-    heading(left, 'A PAGE HELD OPEN', project.title);
+    heading(left, 'COMING SOON', project.title);
     drawing(left.ctx, project.id, 95, 360, 770, 550);
-    label(left.ctx, 'a sketch, not a finished-project photo', 85, 1006, 34);
-    heading(right, 'IN PROGRESS', 'A record still to come');
-    paragraph(right.ctx, project.description, 76, 312, 804, 46, 65, INK, 5);
-    rule(right.ctx, 610);
-    label(right.ctx, 'WHAT IS RECORDED', 77, 651, 30);
-    paragraph(right.ctx, 'Woodworking. Photos, materials, dimensions and a build account have not been added yet.', 77, 709, 800, 43, 61, MUTED, 5);
-    button(right.ctx, right.hitRegions, 'back to the contents  ←', 74, 1018, 812, 'contents');
+    paragraph(left.ctx, 'Project sketch · photograph coming soon', 77, 980, 806, 42, 53);
+    heading(right, 'COMING SOON', 'A record still to come');
+    paragraph(right.ctx, project.description, 76, 312, 804, 46, 65);
+    rule(right.ctx, 580);
+    label(right.ctx, 'WHAT IS RECORDED', 77, 625, 39, WINE);
+    paragraph(right.ctx, 'Woodworking. Photos, materials, dimensions and a build account have not been added yet.', 77, 700, 800, 45, 61);
+    button(right.ctx, right.hitRegions, 'back to the contents  ←', 74, 1016, 812, 'contents');
 }
 
 /** Canvas UV hit regions are pixels with a top-left origin, never DOM overlays. */
-export function createBookSpread(index, { images = {}, reveal = false, mobile = false } = {}) {
+export function createBookSpread(index, { images = {}, reveal = false, pageSide = null } = {}) {
     const spread = bookSpreads[index] || bookSpreads[0];
     const left = page('left'); const right = page('right');
     const project = craftProjects.find(item => item.id === spread.projectId);
     if (spread.kind === 'contents') contents(left, right, images);
     else if (spread.kind === 'finished') finished(left, right, project, images, index);
     else if (spread.kind === 'materials') materials(left, right, project, images, reveal);
+    else if (spread.kind === 'gallery') gallerySpread(left, right, project, images);
     else pending(left, right, project);
-    footer(left, index, 'left', mobile); footer(right, index, 'right', mobile);
+    footer(left, index, 'left', pageSide === 'left'); footer(right, index, 'right', pageSide === 'right');
     return { left, right, project, spread, sample: spread.kind === 'materials' ? (project.id === 'embroidered-sweatshirt' ? 'burgundy' : 'linen') : null };
 }
 
@@ -232,8 +295,12 @@ export function createClothCanvas() {
 }
 export function createBookmarkCanvas() {
     const canvas = document.createElement('canvas'); canvas.width = 192; canvas.height = 320;
-    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#53644b'; ctx.fillRect(0, 0, 192, 320); ctx.textBaseline = 'top';
-    font(ctx, 34, 500); ctx.fillStyle = '#f5edda'; ctx.fillText('close', 42, 86); ctx.fillText('book', 44, 130);
-    font(ctx, 25); ctx.fillText('↙', 80, 207);
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#354936'; ctx.fillRect(0, 0, 192, 320);
+    ctx.textBaseline = 'top'; ctx.textAlign = 'center';
+    ctx.strokeStyle = '#d1be97'; ctx.lineWidth = 3;
+    ctx.setLineDash([9, 7]); ctx.strokeRect(10, 10, 172, 300);
+    label(ctx, '×', 96, 42, 60, PAPER);
+    label(ctx, 'close', 96, 123, 51, PAPER);
+    label(ctx, 'book', 96, 184, 51, PAPER);
     return canvas;
 }

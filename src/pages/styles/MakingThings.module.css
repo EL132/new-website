@@ -42,7 +42,7 @@
     clip-path: inset(0 calc(100% - var(--load-progress)) 0 0);
     transition: clip-path 140ms linear;
 }
-.visuallyHidden {
+.visuallyHidden, .sectionSigns {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -52,6 +52,37 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+/* On a portrait screen the wall signs shrink with the room. Give the same
+   three destinations a readable, touch-sized signpost below it. */
+@media (max-width: 940px) and (max-aspect-ratio: 4/5) and (min-height: 540px) {
+    .sectionSigns {
+        position: absolute;
+        inset: auto 0 max(1.25rem, env(safe-area-inset-bottom));
+        display: grid;
+        gap: .4rem;
+        margin: auto;
+        width: min(17rem, 85%);
+        height: auto;
+        clip: auto;
+        overflow: visible;
+    }
+    .sectionSigns a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 1rem;
+        min-height: 44px;
+        font: bold 1.1rem Georgia, serif;
+        color: #fff2ce;
+        text-decoration: none;
+        background: #402d1e;
+        border: 2px solid #68472b;
+        border-radius: 4px;
+        box-shadow: inset 0 0 0 1px #cb9e64, 0 3px 0 #302319;
+    }
+    .sectionSigns a::after { content: '›'; font: 1.5rem Georgia, serif; }
+    .sectionSigns a:is(:hover, :focus-visible, :active) { background: #254632; }
 }
 .fallbackNavigation {
     height: 100%;

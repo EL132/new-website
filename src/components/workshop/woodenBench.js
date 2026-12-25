@@ -1,0 +1,40 @@
+// Capture order from the edited JPEGs. The cover also appears in sequence.
+const photos = [
+    [7766, 'Oct 6', 'Two boards side by side, with green and blue strips along the grain.'],
+    [7767, 'Oct 6', 'Two bar clamps span the boards. Blue tape marks the edges.'],
+    [7768, 'Oct 6', 'A third clamp runs across the middle of the panel.'],
+    [7810, 'Oct 13', 'The panel between two blue rails, with a tape measure and pencil nearby.'],
+    [7824, 'Oct 20', 'Blue tape marked “Elias” labels the four pieces laid out on the panel.'],
+    [7997, 'Nov 17', 'The top, legs and rails laid out along the workbench.'],
+    [7998, 'Nov 17', 'The top at one end of the workbench, with the narrow pieces stacked at the other.'],
+    [8126, 'Dec 2', 'Two pairs of legs, each with a short rail across one end.'],
+    [8127, 'Dec 2', 'The legs standing upright, joined on three sides. One long rail still lies on the workbench.'],
+    [8128, 'Dec 2', 'All four rails in place, with the top lying beside the frame.'],
+    [8129, 'Dec 2', 'A closer look at the corners where the rails meet the legs.'],
+    [8130, 'Dec 2', 'The frame in pieces again. The slots and the ends that fit into them are visible.'],
+    [8215, 'Dec 8', 'A clamp across each pair of legs and its short rail.'],
+    [8216, 'Dec 8', 'The frame upside down, held together by clamps in both directions.'],
+    [8217, 'Dec 8', 'The clamps off the frame and piled on a workbench.'],
+    [8218, 'Dec 8', 'Small metal brackets attach the frame to the underside of the top.'],
+    [8219, 'Dec 8', 'The finished bench on the workshop table.'],
+    [8220, 'Dec 8', 'The bench beside a sofa and a bicycle.'],
+].map(([number, date, alt]) => ({
+    type: 'image', number,
+    src: `/assets/projects/wooden-bench/IMG_${number}.webp`,
+    thumbnail: `/assets/projects/wooden-bench/thumbs/IMG_${number}.webp`,
+    date, alt,
+}));
+
+export const woodenBench = {
+    id: 'wooden-bench',
+    title: 'Wooden bench',
+    year: '2026',
+    category: 'sawdust & stitches',
+    status: 'woodworking',
+    description: 'The top overhangs four slender legs. Underneath, a pair of long rails and two short ones form a frame, held to the top with metal brackets.',
+    toolsMaterials: ['wood', 'bar clamps', 'drill', 'metal brackets'],
+    assets: [photos.find(photo => photo.number === 8219)],
+    gallery: photos,
+    previewIndices: [0, 8, 15],
+    links: [],
+};

@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, MathUtils, Path, Shape, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { inventionFocus, inventionParts, pigeonPost } from './inventionData';
+import { benchCloseupWidth, inventionFocus, inventionParts, pigeonPost } from './inventionData';
 import { canvasTexture, createAssemblyMatTexture, createBenchLabelTexture, createBenchWoodTexture, createDisplayTexture, createFrontInstructionTexture, createInventionPaper } from './inventionTextures';
 
 export { inventionFocus, inventionParts } from './inventionData';
 
-const DEVICE_ORIGIN = [-.66, .015, -.12];
+const DEVICE_ORIGIN = [-.74, .015, -.12];
 const DEVICE_YAW = .50;
 const noRaycast = () => null;
 const clampDelta = delta => Math.min(delta, .05);
-const targetColor = new Color('#d9cf9a');
+const targetColor = new Color('#ffb64a');
 const axisVectors = Object.fromEntries(inventionParts.map(part => [part.id, new Vector3(...part.axis)]));
 
 function SoftBox({ size, radius = .012, color, map, roughness = .65, metalness = 0, ...props }) {
@@ -146,18 +146,40 @@ function AssemblyGuides({ visible }) {
     </lineSegments>;
 }
 
-function Paper({ visible, part, onGesture, reducedMotion, onBack }) {
+function BenchButton({ x, title, primary, narrow, onPress }) {
+    const { gl } = useThree();
+    const texture = useMemo(() => createBenchLabelTexture(title, primary, narrow), [title, primary, narrow]);
+    useEffect(() => () => texture.dispose(), [texture]);
+    const width = narrow ? 1.84 : 1.48;
+    const height = width * texture.image.height / texture.image.width;
+    return <group position={[x, narrow ? -.15 : -.08, 1.12]} rotation={[-.42, 0, 0]}>
+        <SoftBox size={[width + .03, height + .03, .05]} color="#d4c29c" radius={.016} />
+        <mesh position={[0, 0, .026]}
+            onPointerOver={event => { event.stopPropagation(); gl.domElement.style.cursor = 'pointer'; }}
+            onPointerOut={() => { gl.domElement.style.cursor = 'grab'; }}
+            onClick={event => { event.stopPropagation(); if (event.delta < 6) onPress(); }}>
+            <planeGeometry args={[width, height]} />
+            <meshBasicMaterial map={texture} toneMapped={false} />
+        </mesh>
+    </group>;
+}
+
+function Paper({ visible, part, preview, onGesture, reducedMotion, onAction }) {
     const group = useRef(); const { invalidate, gl } = useThree();
-    const [image, setImage] = useState(null);
+    const [images, setImages] = useState({});
+    const src = pigeonPost.assets[part?.photo.asset ?? 0].src;
+    const image = images[src];
     useEffect(() => {
-        let alive = true; const next = new Image();
-        next.onload = () => { if (alive) { setImage(next); invalidate(); } };
-        next.src = pigeonPost.assets[0].src;
-        return () => { alive = false; };
-    }, [invalidate]);
-    const { canvas, hitRegions } = useMemo(() => createInventionPaper(part, image), [part, image]);
+        if (!visible || image) return;
+        const next = new Image();
+        next.onload = () => setImages(previous => ({ ...previous, [src]: next }));
+        next.src = src;
+        return () => { next.onload = null; };
+    }, [visible, src, image]);
+    const { canvas, hitRegions } = useMemo(() => createInventionPaper(part, image, preview), [part, image, preview]);
     const texture = useMemo(() => canvasTexture(canvas), [canvas]);
-    const height = 1.30 * canvas.height / canvas.width;
+    const width = 1.48;
+    const height = width * canvas.height / canvas.width;
     useEffect(() => () => texture.dispose(), [texture]);
     useFrame((_, delta) => {
         if (!group.current) return;
@@ -170,8 +192,8 @@ function Paper({ visible, part, onGesture, reducedMotion, onBack }) {
         const x = event.uv.x * canvas.width, y = (1 - event.uv.y) * canvas.height;
         return x >= region.x && x <= region.x + region.width && y >= region.y && y <= region.y + region.height;
     });
-    return <group name="Project annotation paper" ref={group} position={[1.15, height * .46 + .10, .30]} rotation={[-.42, -.06, -.018]} scale={.001}>
-        <SoftBox size={[1.325, height + .025, .018]} color="#c6b48e" radius={.007} roughness={.94} />
+    return <group name="Project annotation paper" ref={group} position={[1.25, 1.055, .30]} rotation={[-.42, 0, -.012]} scale={.001}>
+        <SoftBox size={[width + .025, height + .025, .018]} color="#c6b48e" radius={.007} roughness={.94} />
         <mesh position={[0, 0, .011]}
             onPointerOver={event => event.stopPropagation()}
             onPointerMove={event => { event.stopPropagation(); gl.domElement.style.cursor = hitAt(event) ? 'pointer' : 'default'; }}
@@ -179,8 +201,14 @@ function Paper({ visible, part, onGesture, reducedMotion, onBack }) {
             onPointerDown={event => { event.stopPropagation(); onGesture?.(true); }}
             onPointerUp={() => onGesture?.(false)}
             onPointerCancel={() => onGesture?.(false)}
-            onClick={event => { event.stopPropagation(); if (event.delta < 6) { const hit = hitAt(event); if (hit?.action === 'back') onBack?.(); else if (hit?.href) window.open(hit.href, '_blank', 'noopener,noreferrer'); } }}>
-            <planeGeometry args={[1.30, height]} /><meshStandardMaterial map={texture} roughness={.97} side={DoubleSide} />
+            onClick={event => {
+                event.stopPropagation();
+                if (!visible || event.delta >= 6) return;
+                const hit = hitAt(event);
+                if (hit?.action) onAction(hit.action);
+                else if (hit?.href) window.open(hit.href, '_blank', 'noopener,noreferrer');
+            }}>
+            <planeGeometry args={[width, height]} /><meshBasicMaterial map={texture} toneMapped={false} side={DoubleSide} />
         </mesh>
     </group>;
 }
@@ -190,35 +218,54 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
     const [internalExploded,setInternalExploded]=useState(false);
     const [internalPart,setInternalPart]=useState(null);
     const [hovered,setHovered]=useState(null);
+    const [readingOverview, setReadingOverview] = useState(false);
     const exploded=active && (controlledExploded ?? internalExploded);
     const selected=active ? (partId === undefined ? internalPart : partId) : null;
-    const {invalidate,gl}=useThree();
-    const refs=useRef({}); const originalEmission=useRef(new WeakMap());
+    const {invalidate,gl,size}=useThree();
+    const narrow = size.width < benchCloseupWidth;
+    const focusPaper = narrow && exploded && !selected && readingOverview;
+    const refs=useRef({}); const originalMaterials=useRef(new WeakMap());
     const inspectCallback=useRef(onInspect); inspectCallback.current=onInspect;
     const target=useMemo(()=>new Vector3(),[]);
-    const textures=useMemo(()=>({wood:createBenchWoodTexture(),display:createDisplayTexture(),instructions:createFrontInstructionTexture(),mat:createAssemblyMatTexture(),label:createBenchLabelTexture(pigeonPost.title,'tap the device to look inside'),back:createBenchLabelTexture('back to the workshop','leave the bench')}),[]);
+    const textures=useMemo(()=>({wood:createBenchWoodTexture(),display:createDisplayTexture(),instructions:createFrontInstructionTexture(),mat:createAssemblyMatTexture()}),[]);
     useEffect(()=>()=>Object.values(textures).forEach(texture=>texture.dispose()),[textures]);
     const setExploded=useCallback(value=>{if(controlledExploded===undefined)setInternalExploded(value);onExplode?.(value);},[controlledExploded,onExplode]);
     const setPart=useCallback(value=>{if(partId===undefined)setInternalPart(value);onPart?.(value);},[partId,onPart]);
     const assemble=useCallback(()=>{setPart(null);setExploded(false);setHovered(null);onGesture?.(false);},[setPart,setExploded,onGesture]);
     useEffect(()=>{if(!active){setInternalPart(null);setInternalExploded(false);setHovered(null);onGesture?.(false);}},[active,onGesture]);
-    useEffect(()=>{invalidate();inspectCallback.current?.({projectId:pigeonPost.id,partId:selected,exploded,focus:inventionFocus});},[selected,exploded,invalidate]);
+    useEffect(() => {
+        if (!narrow || !exploded || selected) setReadingOverview(false);
+    }, [narrow, exploded, selected]);
+    useEffect(()=>{invalidate();inspectCallback.current?.({projectId:pigeonPost.id,partId:selected,exploded,focusPaper,focus:inventionFocus});},[selected,exploded,focusPaper,invalidate]);
     useEffect(()=>()=>{onGesture?.(false);gl.domElement.style.cursor='grab';},[gl,onGesture]);
     useEffect(()=>{
         inventionParts.forEach(part=>refs.current[part.id]?.traverse(object=>{
             if(!object.isMesh)return;
             const materials=Array.isArray(object.material)?object.material:[object.material];
             materials.forEach(material=>{
-                if(!material.emissive)return;
-                if(!originalEmission.current.has(material))originalEmission.current.set(material,{color:material.emissive.clone(),intensity:material.emissiveIntensity});
-                const original=originalEmission.current.get(material);
-                const highlighted=active && (selected===part.id || hovered===part.id);
-                material.emissive.copy(highlighted ? targetColor : original.color);
-                material.emissiveIntensity=highlighted ? (selected===part.id ? .06 : .025) : original.intensity;
+                if (!originalMaterials.current.has(material)) originalMaterials.current.set(material, {
+                    emission: material.emissive?.clone(), intensity: material.emissiveIntensity,
+                    opacity: material.opacity, transparent: material.transparent, depthWrite: material.depthWrite,
+                });
+                const original = originalMaterials.current.get(material);
+                // Let a selected rear panel or circuit board show through the shell.
+                const ghost = selected && selected !== part.id;
+                const transparent = ghost ? true : original.transparent;
+                if (material.transparent !== transparent) {
+                    material.transparent = transparent;
+                    material.needsUpdate = true;
+                }
+                material.opacity = ghost ? (hovered === part.id ? .48 : .23) : original.opacity;
+                material.depthWrite = ghost ? false : original.depthWrite;
+                if (!material.emissive || original.emission.getHex() !== 0) return;
+                const highlighted = active && (selected === part.id || hovered === part.id);
+                const tint = material.map === textures.wood ? targetColor : material.color;
+                material.emissive.copy(highlighted ? tint : original.emission);
+                material.emissiveIntensity = highlighted ? (selected === part.id ? .40 : .20) : original.intensity;
             });
         }));
         invalidate();
-    },[active,hovered,selected,invalidate]);
+    },[active,hovered,selected,invalidate,textures.wood]);
     useFrame((_,delta)=>{
         let moving=false;
         inventionParts.forEach(part=>{
@@ -235,6 +282,18 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
     const select=(event,part)=>{
         event.stopPropagation();if(!active || event.delta>=6)return;
         if(!exploded){setExploded(true);setPart(null);}else setPart(selected===part.id?null:part.id);
+    };
+    const paperAction = action => {
+        if (action === 'read') setReadingOverview(true);
+        else if (action === 'back') {
+            if (selected) setPart(null);
+            else if (focusPaper) setReadingOverview(false);
+            else assemble();
+        } else {
+            const index = inventionParts.findIndex(part => part.id === selected);
+            const step = action === 'previous' ? -1 : 1;
+            setPart(inventionParts[(index + step + inventionParts.length) % inventionParts.length].id);
+        }
     };
     const hover=(event,id)=>{event.stopPropagation();if(!active)return;setHovered(id);gl.domElement.style.cursor='pointer';};
     const partContent=part=>{
@@ -262,14 +321,18 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
                 onPointerUp={event=>{event.stopPropagation();onGesture?.(false);}}
                 onPointerCancel={()=>onGesture?.(false)} onClick={event=>select(event,part)}>{partContent(part)}</group>)}
         </group>
-        <group position={[-.73,.086,.86]} rotation={[-Math.PI/2,0,0]}>
-            <SoftBox size={[1.20,.30,.018]} color="#d4c29c" radius={.009}/>
-            <mesh position={[0,0,.011]} onClick={event=>{event.stopPropagation();if(event.delta<6 && active){onProject?.(pigeonPost.id);setExploded(true);}}}><planeGeometry args={[1.17,.2925]}/><meshStandardMaterial map={textures.label} roughness={.96}/></mesh>
-        </group>
-        <group position={[.93,.072,.91]} rotation={[-Math.PI/2,0,0]}>
-            <SoftBox size={[.92,.23,.016]} color="#d4c29c" radius={.008}/>
-            <mesh position={[0,0,.01]} onClick={event=>{event.stopPropagation();if(event.delta<6 && active){assemble();onClose?.();}}}><planeGeometry args={[.90,.225]}/><meshStandardMaterial map={textures.back} roughness={.97}/></mesh>
-        </group>
-        <Paper visible={exploded} part={inventionParts.find(part=>part.id===selected)} onGesture={onGesture} reducedMotion={reducedMotion} onBack={()=>setPart(null)}/>
+        {!(narrow && (selected || focusPaper)) && <>
+            <BenchButton x={narrow ? -.98 : -.81} narrow={narrow} primary
+                title={exploded ? 'reassemble' : 'open Pigeon Post →'}
+                onPress={() => {
+                    if (!active) return;
+                    if (exploded) assemble();
+                    else { onProject?.(pigeonPost.id); setExploded(true); }
+                }} />
+            <BenchButton x={narrow ? .98 : .81} narrow={narrow} title="← workshop"
+                onPress={() => { if (active) { assemble(); onClose?.(); } }} />
+        </>}
+        <Paper visible={exploded} part={inventionParts.find(part=>part.id===selected)}
+            preview={narrow && !selected && !focusPaper} onAction={paperAction} onGesture={onGesture} reducedMotion={reducedMotion} />
     </group>;
 }

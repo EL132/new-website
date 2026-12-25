@@ -6,8 +6,8 @@ export const DESKTOP_HEIGHT = 646;
 const FONT = 'Arial, Helvetica, sans-serif';
 const INK = '#1b3026';
 const MUTED = '#465841';
-const CONTENT_TOP = 174;
-const CONTENT_BOTTOM = 538;
+const MARGIN = 42;
+const CONTENT_WIDTH = DESKTOP_WIDTH - 2 * MARGIN;
 
 function font(context, size, weight = 400) { context.font = `${weight} ${size}px ${FONT}`; }
 
@@ -51,62 +51,122 @@ function graph(context, x, y, width, height) {
     context.stroke();
 }
 
-function artwork(context, project, asset, images, x, y, width, height) {
+// Size the mount to the original image, including on the desktop icons.
+function artwork(context, project, image, x, y, width, height, hovered = false) {
+    const scale = image && Math.min(width / image.naturalWidth, height / image.naturalHeight);
+    const w = image ? image.naturalWidth * scale : width;
+    const h = image ? image.naturalHeight * scale : height;
+    const left = x + (width - w) / 2;
+    const top = y + (height - h) / 2;
     context.save();
-    rounded(context, x, y, width, height, 7);
-    context.clip();
-    context.fillStyle = '#e5e8db';
-    context.fillRect(x, y, width, height);
-    const image = asset && images[asset.src];
-    if (image?.naturalWidth && image?.naturalHeight) {
-        const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
-        const dw = image.naturalWidth * scale;
-        const dh = image.naturalHeight * scale;
-        context.drawImage(image, x + (width - dw) / 2, y + (height - dh) / 2, dw, dh);
-    } else if (project.id === 'focuscalc') graph(context, x, y, width, height);
+    context.shadowColor = '#162d2440';
+    context.shadowBlur = 14;
+    context.shadowOffsetY = 6;
+    context.fillStyle = hovered ? '#35624e' : '#fffdf3';
+    rounded(context, left - 6, top - 6, w + 12, h + 12, 8);
+    context.fill();
+    context.restore();
+    if (image) context.drawImage(image, left, top, w, h);
+    else if (project.id === 'focuscalc') graph(context, left, top, w, h);
     else {
-        context.fillStyle = '#d6dfc9';
-        context.fillRect(x, y, width, height);
-        font(context, Math.min(28, height / 4));
         context.fillStyle = MUTED;
+        font(context, 26);
         context.textAlign = 'center';
-        context.fillText(project.title.toLowerCase(), x + width / 2, y + height / 2, width - 20);
+        context.fillText(project.title.toLowerCase(), x + width / 2, y + height / 2 - 13, width - 20);
         context.textAlign = 'left';
     }
-    context.restore();
+    return { x: left - 6, y: top - 6, width: w + 12, height: h + 12 };
 }
 
-function detailPages(context, project, mobile) {
-    const blocks = [];
-    const assets = project.assets || [];
-    if (!assets.length) blocks.push({ type: 'artwork', height: 198, asset: null });
-    assets.forEach(asset => {
-        if (asset.type === 'image') blocks.push({ type: 'artwork', height: mobile ? 160 : 228, asset });
-        else blocks.push({ type: 'link', height: 72, href: asset.src, label: asset.label || asset.alt || 'open project file' });
-    });
-    font(context, mobile ? 44 : 35);
-    const description = wrap(context, project.description, 912);
-    description.forEach((text, index) => blocks.push({ type: 'text', height: mobile ? 56 : 45, text, remaining: description.length - index }));
-    blocks.push({ type: 'space', height: 15 });
-    font(context, mobile ? 36 : 28);
-    const tools = wrap(context, `made with ${(project.toolsMaterials || []).join(' · ').toLowerCase()}`, 912);
-    tools.forEach((text, index) => blocks.push({ type: 'tools', height: mobile ? 46 : 38, text, remaining: tools.length - index }));
-    blocks.push({ type: 'space', height: 14 });
-    (project.links || []).forEach(link => blocks.push({ type: 'link', height: 72, href: link.href, label: link.label }));
-
-    const pages = [[]];
-    let y = CONTENT_TOP;
-    blocks.forEach(block => {
-        const loneContinuation = block.remaining === 2 && y + block.height * 2 > CONTENT_BOTTOM;
-        if ((y + block.height > CONTENT_BOTTOM || loneContinuation) && pages[pages.length - 1].length) {
-            pages.push([]);
-            y = CONTENT_TOP;
-        }
-        if (block.type === 'space' && y === CONTENT_TOP) return;
-        pages[pages.length - 1].push({ ...block, y });
-        y += block.height;
-    });
+// Each image gets an introductory screen. Keep the remaining prose, tools
+// and all project destinations together, independent of font metrics.
+export function detailPages(project) {
+    const images = project.assets.filter(asset => asset.type === 'image');
+    const links = project.assets.filter(asset => asset.type !== 'image').map(asset => ({
+        href: asset.src, label: asset.label || asset.alt || 'open project file',
+    })).concat(project.links);
+    const sentences = project.description.match(/\S.*?[.!?](?=\s|$)|\S.+$/g) || [];
+    const pages = images.map(asset => ({ asset, text: sentences.shift() || '' }));
+    pages.push({ text: sentences.join(' '), links });
     return pages;
+}
+
+function paragraph(context, text, x, y, width, maxHeight, size, color = INK) {
+    let lines;
+    let leading;
+    do {
+        font(context, size);
+        lines = wrap(context, text, width);
+        leading = Math.round(size * 1.2);
+        size -= 1;
+    } while (lines.length * leading > maxHeight && size > 0);
+    context.fillStyle = color;
+    lines.forEach((line, index) => context.fillText(line, x, y + index * leading));
+    return y + lines.length * leading;
+}
+
+function projectScreen(context, project, screen, images, mobile, hoverKey, add) {
+    const { asset, text, links } = screen;
+    const meta = [project.status, project.year].filter(Boolean).join(' · ').toLowerCase();
+
+    if (asset) {
+        const image = images[asset.src];
+        const ratio = image ? image.naturalWidth / image.naturalHeight : 1;
+        const width = Math.min(410, Math.max(260, 424 * ratio));
+        const hovered = hoverKey === 'image' || hoverKey === 'full-size';
+        const frame = artwork(context, project, image, MARGIN + 6, 110, width, 424, hovered);
+        add({ id: 'image', ...frame, action: 'link', href: asset.src, label: asset.alt });
+        const left = MARGIN + width + 50;
+        const available = DESKTOP_WIDTH - MARGIN - left;
+        font(context, 53, 600);
+        context.fillStyle = INK;
+        context.fillText(project.title.toLowerCase(), left, 108, available);
+        font(context, mobile ? 36 : 30);
+        context.fillStyle = MUTED;
+        context.fillText(meta, left, 172);
+        paragraph(context, text, left, 232, available, 248, mobile ? 43 : 37);
+        font(context, mobile ? 38 : 32, 600);
+        context.fillStyle = hovered ? '#14261f' : '#29573e';
+        context.fillText('view full image ↗', left, 495);
+        if (hovered) context.fillRect(left, 536, context.measureText('view full image ↗').width, 3);
+        add({ id: 'full-size', x: left - 10, y: 477, width: available, height: 72,
+            action: 'link', href: asset.src, label: 'view full image' });
+        return;
+    }
+
+    font(context, 50, 600);
+    context.fillStyle = INK;
+    context.fillText(project.title.toLowerCase(), MARGIN, 104, 585);
+    font(context, mobile ? 33 : 29);
+    context.fillStyle = MUTED;
+    context.textAlign = 'right';
+    context.fillText(meta, DESKTOP_WIDTH - MARGIN, 121, 345);
+    context.textAlign = 'left';
+
+    // FocusCalc has no screenshot. Retain its existing graph and keep the
+    // entire project on this screen.
+    const graphWidth = project.id === 'focuscalc' ? 267 : 0;
+    if (graphWidth) artwork(context, project, null, MARGIN + 6, 188, graphWidth - 40, 146);
+    const bottom = paragraph(context, text, MARGIN + graphWidth, 183, CONTENT_WIDTH - graphWidth, 168, mobile ? 43 : 37);
+    const toolsY = Math.max(graphWidth ? 369 : 335, bottom + 10);
+    paragraph(context, `made with ${project.toolsMaterials.join(' · ').toLowerCase()}`,
+        MARGIN, toolsY, CONTENT_WIDTH, 437 - toolsY, mobile ? 36 : 30, MUTED);
+
+    const gap = 16;
+    const width = (CONTENT_WIDTH - gap * (links.length - 1)) / links.length;
+    links.forEach((link, index) => {
+        const id = `link-${index}`;
+        const x = MARGIN + (width + gap) * index;
+        context.fillStyle = hoverKey === id ? '#17392b' : '#315844';
+        rounded(context, x, 450, width, 94, 9);
+        context.fill();
+        font(context, links.length === 3 ? 31 : mobile ? 39 : 34, 500);
+        context.fillStyle = '#fffdf4';
+        const lines = wrap(context, link.label.toLowerCase(), width - 62);
+        lines.forEach((line, i) => context.fillText(line, x + 16, 479 + (i - (lines.length - 1) / 2) * 36, width - 62));
+        context.fillText('↗', x + width - 43, 478);
+        add({ id, x, y: 450, width, height: 94, action: 'link', href: link.href, label: link.label });
+    });
 }
 
 /** Canvas pixels and hit regions share a top-left origin. No content is truncated. */
@@ -119,7 +179,7 @@ export function drawDigitalDesktop({ projectId, page = 0, images = {}, hoverKey 
     context.scale(2, 2);
     context.textBaseline = 'top';
     const project = desktopProjects.find(item => item.id === projectId) || null;
-    const pages = project ? detailPages(context, project, mobile) : null;
+    const pages = project ? detailPages(project) : null;
     const pageCount = project ? pages.length : Math.max(1, Math.ceil(desktopProjects.length / 6));
     const currentPage = Math.max(0, Math.min(page, pageCount - 1));
     const regions = [];
@@ -137,14 +197,17 @@ export function drawDigitalDesktop({ projectId, page = 0, images = {}, hoverKey 
     context.strokeStyle = '#98ac8f';
     context.lineWidth = 2;
     context.beginPath(); context.moveTo(0, 70); context.lineTo(1024, 70); context.stroke();
-    font(context, 30, 500);
+    if (hoverKey === 'desktop') {
+        context.fillStyle = '#bacbb0'; context.fillRect(0, 0, 236, 70);
+    }
+    font(context, mobile ? 39 : 32, 500);
     context.fillStyle = INK;
     context.fillText(project ? '← desktop' : 'little digital worlds', 28, 20);
-    if (project) add({ id: 'desktop', x: 0, y: 0, width: 210, height: 88, action: 'desktop', label: 'back to desktop' });
+    if (project) add({ id: 'desktop', x: 0, y: 0, width: 236, height: 88, action: 'desktop', label: 'back to desktop' });
     if (hoverKey === 'close') {
         context.fillStyle = '#bacbb0'; context.fillRect(930, 0, 94, 70);
     }
-    font(context, 48);
+    font(context, 52);
     context.fillStyle = INK;
     context.fillText('×', 962, 6);
     add({ id: 'close', x: 912, y: 0, width: 112, height: 100, action: 'close', label: 'leave the monitor' });
@@ -164,61 +227,39 @@ export function drawDigitalDesktop({ projectId, page = 0, images = {}, hoverKey 
                 rounded(context, x, y, width, 216, 12);
                 context.fill(); context.stroke();
             }
-            context.fillStyle = '#f5f3e8';
-            rounded(context, x + 66, y + 9, 166, 123, 7); context.fill();
-            artwork(context, item, item.assets?.find(asset => asset.type === 'image'), images, x + 72, y + 15, 154, 111);
-            font(context, 32, 500);
+            const asset = item.assets.find(asset => asset.type === 'image');
+            artwork(context, item, images[asset?.src], x + 60, y + 6, 178, 126, hoverKey === id);
+            font(context, mobile ? 39 : 33, 500);
             context.fillStyle = INK;
             context.textAlign = 'center';
-            wrap(context, item.title.toLowerCase(), width - 20).forEach((line, lineIndex) => context.fillText(line, x + width / 2, y + 150 + lineIndex * 37));
+            wrap(context, item.title.toLowerCase(), width - 20).forEach((line, lineIndex) => context.fillText(line, x + width / 2, y + 146 + lineIndex * 40));
             context.textAlign = 'left';
             add({ id, x, y, width, height: 216, action: 'project', projectId: item.id, label: item.title });
         });
     } else {
-        font(context, 42, 500);
-        context.fillStyle = INK;
-        context.fillText(project.title.toLowerCase(), 52, 86, 916);
-        font(context, 26);
-        context.fillStyle = MUTED;
-        context.fillText([project.status, project.year].filter(Boolean).join(' · ').toLowerCase(), 54, 137, 912);
-        pages[currentPage].forEach((block, index) => {
-            if (block.type === 'artwork') {
-                artwork(context, project, block.asset, images, 56, block.y, 912, block.height - 14);
-                if (block.asset) add({ id: `asset-${index}`, x: 56, y: block.y, width: 912, height: block.height - 14, action: 'link', href: block.asset.src, label: 'view full image' });
-            } else if (block.type === 'text' || block.type === 'tools') {
-                font(context, block.type === 'text' ? mobile ? 44 : 35 : mobile ? 36 : 28);
-                context.fillStyle = block.type === 'text' ? INK : MUTED;
-                context.fillText(block.text, 56, block.y, 912);
-            } else if (block.type === 'link') {
-                const id = `link-${index}`;
-                context.fillStyle = hoverKey === id ? '#f5f7ed' : '#e3e9d8';
-                context.strokeStyle = '#8fa27f';
-                rounded(context, 56, block.y, 912, 60, 6); context.fill(); context.stroke();
-                font(context, mobile ? 38 : 30, 500);
-                context.fillStyle = INK;
-                context.fillText(block.label.toLowerCase(), 76, block.y + 13, 810);
-                context.fillText('↗', 917, block.y + 12);
-                add({ id, x: 56, y: block.y, width: 912, height: 60, action: 'link', href: block.href, label: block.label });
-            }
-        });
+        projectScreen(context, project, pages[currentPage], images, mobile, hoverKey, add);
     }
 
     context.fillStyle = '#d5decc';
     context.fillRect(0, 572, 1024, 74);
     context.strokeStyle = '#98ac8f';
     context.beginPath(); context.moveTo(0, 572); context.lineTo(1024, 572); context.stroke();
-    font(context, 27);
+    if ((hoverKey === 'next' && currentPage < pageCount - 1) || (hoverKey === 'previous' && currentPage > 0)) {
+        context.fillStyle = '#bacbb0';
+        context.fillRect(hoverKey === 'next' ? 724 : 0, 573, 300, 73);
+    }
+    font(context, mobile ? 35 : 29);
     context.fillStyle = MUTED;
     if (pageCount > 1) {
         context.textAlign = 'center';
         context.fillText(`${currentPage + 1} / ${pageCount}`, 512, 595);
         context.textAlign = 'left';
         if (currentPage > 0) {
-            font(context, 42); context.fillStyle = INK; context.fillText('‹ previous', 28, 582);
+            font(context, mobile ? 48 : 42); context.fillStyle = INK; context.fillText('‹ previous', 28, 582);
             add({ id: 'previous', x: 0, y: 550, width: 300, height: 96, action: 'page', page: currentPage - 1, label: 'previous page' });
         }
         if (currentPage < pageCount - 1) {
-            font(context, 42); context.fillStyle = INK; context.textAlign = 'right'; context.fillText('next ›', 994, 582); context.textAlign = 'left';
+            font(context, mobile ? 48 : 42); context.fillStyle = INK; context.textAlign = 'right'; context.fillText('next ›', 994, 582); context.textAlign = 'left';
             add({ id: 'next', x: 724, y: 550, width: 300, height: 96, action: 'page', page: currentPage + 1, label: 'next page' });
         }
     } else {

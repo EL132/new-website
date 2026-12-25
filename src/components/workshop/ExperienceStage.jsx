@@ -16,11 +16,11 @@ function PulloutTray() {
     </group>;
 }
 
-export default function ExperienceStage({ mode, active, projectId, onProject, onClose, reducedMotion, onGesture, onInspect, spreadIndex, onSpread, partId, onPart, exploded, onExplode }) {
+export default function ExperienceStage({ mode, active, projectId, onProject, onClose, reducedMotion, onGesture, onInspect, pageSide, spreadIndex, onSpread, partId, onPart, exploded, onExplode }) {
     const { gl } = useThree();
     useEffect(() => { gl.shadowMap.needsUpdate = true; }, [gl,mode,active]);
     if (mode === 'software') return <group position={workspaceOrigins.software}><DigitalDesktop {...{active,projectId,onProject,onClose,reducedMotion,onGesture,onInspect}}/></group>;
     if (mode === 'hardware') return <group name="Interactive invention bench" userData={{workspaceAsset:true}} position={workspaceOrigins.hardware}><PulloutTray/><InventionBench {...{active,projectId,onProject,onClose,reducedMotion,onGesture,onInspect,partId,onPart,exploded,onExplode}}/></group>;
-    if (mode === 'craft') return <group name="Interactive sketchbook" userData={{workspaceAsset:true}} position={workspaceOrigins.craft} scale={.72}><Sketchbook {...{active,projectId,onProject,onClose,reducedMotion,onGesture,onInspect,spreadIndex,onSpread}}/></group>;
+    if (mode === 'craft') return <group name="Interactive sketchbook" userData={{workspaceAsset:true}} position={workspaceOrigins.craft} scale={.72}><Sketchbook {...{active,projectId,onProject,onClose,reducedMotion,onGesture,onInspect,pageSide,spreadIndex,onSpread}}/></group>;
     return null;
 }

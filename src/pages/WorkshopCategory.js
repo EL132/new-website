@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { categories } from '../components/workshop/categories';
 import { projects } from '../components/workshop/projects';
+import ProjectGallery from '../components/workshop/ProjectGallery';
 import styles from './styles/WorkshopCategory.module.css';
 
 const categoryIds = {
@@ -71,6 +72,7 @@ function ProjectPlaceholder({ project }) {
 
 function ProjectCard({ project, index }) {
     const assets = project.assets || [];
+    const [galleryOpen, setGalleryOpen] = useState(false);
     return (
         <article className={styles.projectCard} id={project.id} aria-labelledby={`${project.id}-title`}>
             <div className={styles.projectMedia}>
@@ -84,6 +86,8 @@ function ProjectCard({ project, index }) {
             </div>
             <h2 id={`${project.id}-title`}>{project.title}</h2>
             <p className={styles.description}>{project.description}</p>
+            {project.gallery && <button className={styles.galleryButton} onClick={() => setGalleryOpen(true)}>View all {project.gallery.length} photos →</button>}
+            {galleryOpen && <ProjectGallery project={project} onDismiss={() => setGalleryOpen(false)} />}
             {project.toolsMaterials?.length ? (
                 <ul className={styles.materials} aria-label={`tools and materials for ${project.title}`}>
                     {project.toolsMaterials.map(material => <li key={material}>{material}</li>)}
@@ -112,7 +116,7 @@ function ProjectCard({ project, index }) {
     );
 }
 
-export default function WorkshopCategory({ slug }) {
+export default function WorkshopCategory({ slug, projectId }) {
     const params = useParams();
     const categorySlug = slug || params.categorySlug;
     const category = categories.find(item => item.slug === categorySlug || item.id === categoryIds[categorySlug]);
@@ -122,9 +126,12 @@ export default function WorkshopCategory({ slug }) {
     useEffect(() => {
         if (!category) return;
         document.title = `${category.id} · elias`;
-        window.scrollTo(0, 0);
-        titleRef.current?.focus({ preventScroll: true });
-    }, [category]);
+        if (projectId) document.getElementById(projectId)?.scrollIntoView({ block: 'start' });
+        else {
+            window.scrollTo(0, 0);
+            titleRef.current?.focus({ preventScroll: true });
+        }
+    }, [category, projectId]);
 
     if (!category) return <Navigate to="/engineer/making-things" replace />;
 

@@ -4,6 +4,7 @@ import { categories } from '../components/workshop/categories';
 import { projects } from '../components/workshop/projects';
 import { bookSpreads, spreadForProject } from '../components/workshop/bookTextures';
 import { inventionParts } from '../components/workshop/inventionData';
+import ProjectGallery from '../components/workshop/ProjectGallery';
 import WorkshopCategory from './WorkshopCategory';
 import modelInfo from '../components/workshop/modelInfo.json';
 import styles from './styles/MakingThings.module.css';
@@ -47,6 +48,7 @@ export default function MakingThings() {
     const [partId, setPartId] = useState(null);
     const [exploded, setExploded] = useState(false);
     const [inspection, setInspection] = useState(null);
+    const galleryOpen = inspection?.kind === 'gallery' && Boolean(project?.gallery);
     const readerRef = useRef(null);
     const lastProject = useRef(projectId);
     if (mode) lastProject.current = projectId;
@@ -104,7 +106,12 @@ export default function MakingThings() {
         setInspection(value);
     }, []);
     useEffect(() => {
-        if (mode) { setDisplayMode(mode); setPageSide(null); readerRef.current?.focus({ preventScroll: true }); return; }
+        if (mode) {
+            setDisplayMode(mode);
+            setPageSide(mode === 'craft' && window.matchMedia('(max-width: 649px)').matches ? 'right' : null);
+            readerRef.current?.focus({ preventScroll: true });
+            return;
+        }
         const timer = window.setTimeout(() => { setDisplayMode(null); setInspection(null); }, reducedMotion ? 0 : 850);
         return () => window.clearTimeout(timer);
     }, [mode, reducedMotion]);
@@ -116,22 +123,37 @@ export default function MakingThings() {
     useEffect(() => {
         setPartId(null); setExploded(false);
     }, [mode]);
+    const turnPage = useCallback(step => {
+        const next = spreadIndex + step;
+        if (!bookSpreads[next]) return;
+        setSpreadIndex(next);
+        if (bookSpreads[next].projectId !== projectId) onProject(bookSpreads[next].projectId);
+    }, [spreadIndex, projectId, onProject]);
     useEffect(() => {
-        const escape = event => { if (event.key === 'Escape' && mode) onClose(); };
-        window.addEventListener('keydown', escape);
-        return () => window.removeEventListener('keydown', escape);
-    }, [mode, onClose]);
+        if (!mode || galleryOpen) return;
+        const keyDown = event => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+            if (event.key === 'Escape') {
+                if (mode === 'craft' && pageSide) setPageSide(null);
+                else onClose();
+                return;
+            }
+            const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step || transitioning || gesture) return;
+            if (mode === 'software') inspection?.actions?.[step > 0 ? 'next' : 'previous']?.();
+            if (mode === 'craft') turnPage(step);
+        };
+        window.addEventListener('keydown', keyDown);
+        return () => window.removeEventListener('keydown', keyDown);
+    }, [mode, pageSide, onClose, inspection, turnPage, transitioning, gesture, galleryOpen]);
     const selectProject = id => { if (mode === 'craft') setSpreadIndex(spreadForProject(id)); setPageSide(null); onProject(id); };
-    const turnPage = step => {
-        const next = Math.max(0, Math.min(bookSpreads.length - 1, spreadIndex + step));
-        setSpreadIndex(next); onProject(bookSpreads[next].projectId);
-    };
     const loading = sceneState === 'checking' || sceneState === 'loading';
     const sectionProjects = projects.filter(item => item.category === category?.id);
     const experience = { projectId: mode ? projectId : lastProject.current, onProject, onClose, onInspect, onGesture: setGesture,
-        gesture, pageSide, spreadIndex, onSpread: setSpreadIndex, partId, onPart: setPartId, exploded, onExplode: setExploded };
+        gesture, pageSide, spreadIndex, onSpread: setSpreadIndex, partId, onPart: setPartId, exploded, onExplode: setExploded,
+        focusPaper: mode === 'hardware' && exploded && (partId || inspection?.focusPaper) };
     if (invalid) return <Navigate to={category?.path || base} replace />;
-    if (sceneState === 'unavailable' && mode) return <div className={styles.fallbackContent}><WorkshopCategory slug={mode}/></div>;
+    if (sceneState === 'unavailable' && mode) return <div className={styles.fallbackContent}><WorkshopCategory slug={mode} projectId={projectId}/></div>;
 
     return (
         <main className={styles.immersivePage} aria-label="elias's forest workshop">
@@ -156,9 +178,9 @@ export default function MakingThings() {
                 </div>
             ) : null}
             <p className={styles.visuallyHidden} aria-live="polite">
-                {sceneState === 'ready' ? mode ? `${category.id} is open.${project ? ` ${project.title}.` : ''} Escape returns to the workshop.` : 'Hover over a work area to highlight the entire section, then click anywhere in it to explore. Drag to rotate; scroll or pinch to zoom.' : loading ? 'Loading the workshop.' : 'The 3D workshop is unavailable. Choose a section below.'}
+                {sceneState === 'ready' ? mode ? `${category.id} is open.${project ? ` ${project.title}.` : ''} ${pageSide ? 'Escape shows both pages.' : 'Escape returns to the workshop.'}` : 'Hover over a work area to highlight the entire section, then click anywhere in it to explore. Drag to rotate. Scroll or pinch to zoom.' : loading ? 'Loading the workshop.' : 'The 3D workshop is unavailable. Choose a section below.'}
             </p>
-            {!mode ? <nav className={sceneState === 'unavailable' ? styles.fallbackNavigation : styles.visuallyHidden} aria-label="workshop sections">
+            {!mode ? <nav className={sceneState === 'unavailable' ? styles.fallbackNavigation : styles.sectionSigns} aria-label="workshop sections">
                 {sceneState === 'unavailable' ? <h2>things i make</h2> : null}
                 {categories.map(item => <Link key={item.id} to={item.path} onFocus={() => setFocusedTarget(item.id)} onBlur={() => setFocusedTarget(null)}>{item.id}</Link>)}
             </nav> : (
@@ -168,7 +190,9 @@ export default function MakingThings() {
                     {mode === 'software' ? <><button onClick={() => onProject(null)}>project desktop</button>
                         <button disabled={!inspection?.actions?.previous} onClick={() => inspection?.actions?.previous?.()}>previous screen</button>
                         <button disabled={!inspection?.actions?.next} onClick={() => inspection?.actions?.next?.()}>next screen</button></> : null}
-                    {mode === 'craft' ? <><button onClick={() => { setSpreadIndex(0); onProject(null); }}>contents</button>
+                    {mode === 'craft' ? <><button onClick={() => selectProject(null)}>contents</button>
+                        {project?.gallery && <button onClick={() => onInspect({ kind: 'gallery', index: 0 })}>View all {project.gallery.length} photos</button>}
+                        {pageSide && <button onClick={() => setPageSide(null)}>show both pages</button>}
                         <button disabled={spreadIndex === 0} onClick={() => turnPage(-1)}>previous spread</button>
                         <button disabled={spreadIndex === bookSpreads.length - 1} onClick={() => turnPage(1)}>next spread</button>
                         <p>spread {spreadIndex + 1} of {bookSpreads.length}</p></> : null}
@@ -180,6 +204,7 @@ export default function MakingThings() {
                         {item.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label}</a>)}</article>)}
                 </section>
             )}
+            {galleryOpen && <ProjectGallery project={project} initialIndex={inspection.index} onDismiss={() => setInspection(null)} />}
         </main>
     );
 }

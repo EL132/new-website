@@ -48,11 +48,22 @@
 .introduction { max-width: 53ch; margin: 1.2rem 0 0; color: #586151; font-size: 1.12rem; line-height: 1.7; }
 .projectCount { margin: 1.15rem 0 0; color: #7b806e; font-size: 0.76rem; }
 .projectGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4.5rem 3rem; margin: 0; padding: 0; list-style: none; }
-.projectCard { min-width: 0; scroll-margin-top: 2rem; }
+.projectCard { min-width: 0; scroll-margin-top: 5rem; }
+.galleryButton {
+    padding: .75rem 1rem;
+    margin-top: 1rem;
+    color: #faf8f3;
+    background: #703941;
+    border: 0;
+    border-radius: .2rem;
+    font: inherit;
+    cursor: pointer;
+}
 .projectMedia { display: grid; gap: 0.7rem; margin-bottom: 1.3rem; }
 .mediaFrame { min-width: 0; margin: 0; }
-.mediaFrame > a, .mediaFrame > video { display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; background: #e9e8df; }
-.mediaFrame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mediaFrame > video { display: block; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 3px; background: #e9e8df; }
+.mediaFrame > a { display: flex; justify-content: center; height: min(55dvh, 110vw, 32rem); }
+.mediaFrame img { display: block; max-width: 100%; height: 100%; object-fit: contain; }
 .mediaFrame video { object-fit: contain; }
 .mediaFrame figcaption { margin-top: 0.5rem; color: #747b6a; font-size: 0.76rem; line-height: 1.5; }
 .projectMeta { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: #737b66; font-size: 0.7rem; text-transform: lowercase; }

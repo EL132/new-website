@@ -1,5 +1,5 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
-import { pigeonPost } from './inventionData';
+import { inventionParts, pigeonPost } from './inventionData';
 
 const FONT = 'Arial, Helvetica, sans-serif';
 function canvas(width, height) {
@@ -43,12 +43,20 @@ export function createBenchWoodTexture() {
     return texture;
 }
 
-export function createBenchLabelTexture(title, subtitle = '') {
-    const source = canvas(1024, 256); const c = source.getContext('2d');
-    c.fillStyle = '#f2eddf'; c.fillRect(0, 0, 1024, 256);
-    c.strokeStyle = '#aaa18a'; c.lineWidth = 2; c.strokeRect(17, 17, 990, 222);
-    c.fillStyle = '#1c2a22'; c.font = `600 50px ${FONT}`; c.fillText(title.toLowerCase(), 42, 104, 940);
-    c.fillStyle = '#4b5649'; c.font = `36px ${FONT}`; c.fillText(subtitle.toLowerCase(), 42, 179, 940);
+const INK = '#173d34';
+const PAPER = '#f7f1e2';
+
+export function createBenchLabelTexture(title, primary, narrow) {
+    const height = narrow ? 248 : 172;
+    const source = canvas(1024, height); const c = source.getContext('2d');
+    c.fillStyle = primary ? INK : PAPER;
+    c.fillRect(0, 0, 1024, height);
+    c.strokeStyle = primary ? '#d1ba82' : '#76694a';
+    c.lineWidth = 4; c.strokeRect(12, 12, 1000, height - 24);
+    c.fillStyle = primary ? PAPER : INK;
+    c.font = `600 ${narrow ? 94 : 66}px ${FONT}`;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(title, 512, height / 2 + 4, 940);
     return canvasTexture(source);
 }
 
@@ -84,60 +92,97 @@ export function createAssemblyMatTexture() {
     c.strokeRect(210, 225, 300, 130);
     c.beginPath(); c.arc(240, 565, 24, 0, Math.PI * 2); c.arc(485, 565, 24, 0, Math.PI * 2); c.stroke();
     c.setLineDash([10, 10]); c.strokeRect(720, 190, 630, 430); c.setLineDash([]);
-    c.fillStyle = '#cbd8be'; c.font = `33px ${FONT}`;
-    c.fillText('pigeon post / assembly study', 82, 824);
-    c.fillStyle = '#aabfa4'; c.font = `26px ${FONT}`;
-    c.fillText('click the drawing to put it back together', 82, 883);
     return canvasTexture(source);
 }
 
-/** Dense, high-contrast print; hit regions use the actual supersampled pixels. */
-export function createInventionPaper(part, image) {
-    const width = 1024; const pad = 64; const usable = width - pad * 2;
-    const density = 2;
-    const measure = canvas(width, 1).getContext('2d');
-    const title = part?.label || pigeonPost.title;
-    measure.font = `600 54px ${FONT}`;
-    const titleLines = lines(measure, title.toLowerCase(), usable);
-    measure.font = `44px ${FONT}`;
-    const description = lines(measure, part?.copy || pigeonPost.description, usable);
-    const links = [...pigeonPost.links, ...(part?.source ? [{ label: 'component source', href: part.source }] : [])];
-    const imageY = 134 + titleLines.length * 66;
-    const imageHeight = 420;
-    const copyY = imageY + imageHeight + 48;
-    const linksY = copyY + description.length * 58 + 58;
-    const height = linksY + links.length * 76 + 112;
-    const source = canvas(width * density, height * density);
-    const c = source.getContext('2d'); const hitRegions = [];
-    c.scale(density, density); c.textBaseline = 'top';
-    c.fillStyle = '#f5f0e4'; c.fillRect(0, 0, width, height);
-    c.strokeStyle = '#aaa18b'; c.lineWidth = 2; c.strokeRect(20, 20, width - 40, height - 40);
-    c.fillStyle = '#4d5c4e'; c.font = `600 31px ${FONT}`;
-    c.fillText('pigeon post / assembly notes', pad, 62);
-    c.fillStyle = '#1d2922'; c.font = `600 54px ${FONT}`;
-    titleLines.forEach((line, index) => c.fillText(line, pad, 115 + index * 66));
-    c.fillStyle = '#e5dfcf'; c.fillRect(pad, imageY, usable, imageHeight);
-    if (image?.naturalWidth && image?.naturalHeight) {
-        const fit = Math.min(usable / image.naturalWidth, imageHeight / image.naturalHeight);
-        const drawWidth = image.naturalWidth * fit; const drawHeight = image.naturalHeight * fit;
-        c.drawImage(image, pad + (usable - drawWidth) / 2, imageY + (imageHeight - drawHeight) / 2, drawWidth, drawHeight);
-    } else {
-        c.fillStyle = '#4d5c4e'; c.font = `36px ${FONT}`;
-        c.fillText('the finished pair', pad + 36, imageY + imageHeight / 2 - 18);
+// Crop around a real exterior detail. Keep the original proportions and
+// make the entire photograph accessible from the print and its caption.
+function drawPhoto(c, image, photo, x, y, width, height) {
+    if (!image?.naturalWidth) {
+        c.fillStyle = '#e6ddc7'; c.fillRect(x, y, width, height);
+        c.fillStyle = INK; c.font = `600 44px ${FONT}`;
+        c.fillText('open photograph ↗', x + 36, y + height / 2);
+        return;
     }
-    hitRegions.push({ x: pad, y: imageY, width: usable, height: imageHeight, href: pigeonPost.assets[0].src });
-    c.font = `44px ${FONT}`; c.fillStyle = '#202c24';
-    description.forEach((line, index) => c.fillText(line, pad, copyY + index * 58));
-    c.strokeStyle = '#afa991'; c.lineWidth = 2; c.beginPath();
-    c.moveTo(pad, linksY - 29); c.lineTo(width - pad, linksY - 29); c.stroke();
-    c.font = `600 36px ${FONT}`;
+    const { naturalWidth: w, naturalHeight: h } = image;
+    if (!photo) {
+        const fit = Math.min(width / w, height / h);
+        c.drawImage(image, x + (width - w * fit) / 2, y + (height - h * fit) / 2, w * fit, h * fit);
+        return;
+    }
+    const sw = Math.min(photo.width * w, h * width / height);
+    const sh = sw * height / width;
+    const sx = Math.max(0, Math.min(w - sw, photo.center[0] * w - sw / 2));
+    const sy = Math.max(0, Math.min(h - sh, photo.center[1] * h - sh / 2));
+    c.drawImage(image, sx, sy, sw, sh, x, y, width, height);
+}
+
+export function createInventionPaper(part, image, preview) {
+    const width = 1024, height = 1472, pad = 50;
+    const usable = width - 2 * pad;
+    const density = 2;
+    const source = canvas(width * density, height * density);
+    const c = source.getContext('2d');
+    c.scale(density, density);
+    c.fillStyle = PAPER; c.fillRect(0, 0, width, height);
+    c.strokeStyle = '#ac9a76'; c.lineWidth = 3; c.strokeRect(17, 17, width - 34, height - 34);
+    const print = (text, x, y, size, color = INK, align = 'left') => {
+        c.font = `600 ${size}px ${FONT}`; c.fillStyle = color;
+        c.textAlign = align; c.textBaseline = 'middle';
+        c.fillText(text, x, y, usable);
+    };
+
+    // The whole sheet is a single target until the narrow camera focuses it.
+    if (preview) {
+        print(pigeonPost.title, width / 2, 155, 124, INK, 'center');
+        drawPhoto(c, image, null, pad, 280, usable, 588);
+        print('Tap a part', width / 2, 985, 92, INK, 'center');
+        print('to inspect it', width / 2, 1086, 92, INK, 'center');
+        c.fillStyle = INK; c.fillRect(pad, 1210, usable, 208);
+        print('read notes →', width / 2, 1318, 110, PAPER, 'center');
+        return { canvas: source, hitRegions: [{ x: 0, y: 0, width: source.width, height: source.height, action: 'read' }] };
+    }
+
+    const hitRegions = [];
+    const links = [...pigeonPost.links];
+    if (part?.source) links.push({ label: 'component source', href: part.source });
+    c.font = `45px ${FONT}`;
+    const description = lines(c, part?.copy || pigeonPost.description, usable);
+    const linksY = 1288 - links.length * 86;
+    const imageY = 206;
+    const imageHeight = Math.min(588, linksY - description.length * 57 - 103 - imageY);
+    const copyY = imageY + imageHeight + 78;
+    c.fillStyle = INK; c.fillRect(17, 17, width - 34, 90);
+    print(part ? pigeonPost.title : 'assembly notes', pad, 65, 42, PAPER);
+    print(part ? `part ${part.number} / ${inventionParts.length}` : `${inventionParts.length} parts`, width - pad, 65, 42, '#ffda94', 'right');
+    print(part?.label || pigeonPost.title, pad, 158, 60);
+    drawPhoto(c, image, part?.photo, pad, imageY, usable, imageHeight);
+    print(part?.photo.caption || 'finished pair', pad, imageY + imageHeight + 32, 36, '#4e493c');
+    print('full photo ↗', width - pad, imageY + imageHeight + 32, 36, INK, 'right');
+    hitRegions.push({ x: pad, y: imageY, width: usable, height: imageHeight + 66, href: pigeonPost.assets[part?.photo.asset ?? 0].src });
+
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    c.font = `45px ${FONT}`; c.fillStyle = '#202c24';
+    description.forEach((line, index) => c.fillText(line, pad, copyY + index * 57));
     links.forEach((link, index) => {
-        const y = linksY + index * 76;
-        c.fillStyle = '#263e2e'; c.fillText(link.label.toLowerCase(), pad, y); c.fillText('↗', width - pad - 42, y);
-        hitRegions.push({ x: pad - 10, y: y - 12, width: usable + 20, height: 68, href: link.href });
+        const y = linksY + index * 86;
+        c.fillStyle = '#b7ae95'; c.fillRect(pad, y, usable, 2);
+        print(link.label, pad, y + 46, 42);
+        print('↗', width - pad, y + 46, 42, INK, 'right');
+        hitRegions.push({ x: pad, y, width: usable, height: 86, href: link.href });
     });
-    c.fillStyle = '#263e2e'; c.font = `600 35px ${FONT}`;
-    c.fillText('← back to assembly', pad, height - 79);
-    hitRegions.push({ x: pad - 12, y: height - 100, width: usable + 24, height: 72, action: 'back' });
+    function button(label, action, x, w) {
+        c.fillStyle = action === 'back' ? INK : '#e1d6b8';
+        c.fillRect(x, 1306, w, 116);
+        print(label, x + w / 2, 1367, 43, action === 'back' ? PAPER : INK, 'center');
+        hitRegions.push({ x, y: 1306, width: w, height: 116, action });
+    }
+    button('← assembly', 'back', pad, 362);
+    if (part) {
+        button('‹ prev', 'previous', 428, 264);
+        button('next ›', 'next', 708, 266);
+    } else {
+        button('inspect first part →', 'next', 428, 546);
+    }
     return { canvas: source, hitRegions: hitRegions.map(region => ({ ...region, x: region.x * density, y: region.y * density, width: region.width * density, height: region.height * density })) };
 }

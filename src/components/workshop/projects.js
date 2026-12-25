@@ -1,3 +1,5 @@
+import { woodenBench } from './woodenBench';
+
 const projectAsset = filename => `/assets/projects/${filename}`;
 
 export const projects = [
@@ -173,6 +175,7 @@ export const projects = [
         ],
         links: [],
     },
+    woodenBench,
     {
         id: 'woodworking-table',
         title: 'Woodworking Table',
