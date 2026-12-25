@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, MathUtils, Path, Shape, Vector3 } from 'three';
+import { BufferGeometry, Color, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { benchCloseupWidth, inventionFocus, inventionParts, pigeonPost } from './inventionData';
-import { canvasTexture, createAssemblyMatTexture, createBenchLabelTexture, createBenchWoodTexture, createDisplayTexture, createFrontInstructionTexture, createInventionPaper } from './inventionTextures';
+import { canvasTexture, createAssemblyMatTexture, createBenchLabelTexture, createBenchWoodTexture, createDisplayTexture, createInstructionTexture, createInventionPaper, createLedTexture } from './inventionTextures';
+import { buttonCenters, buttonY, doorHeight, doorWidth, frontHeight, lightSlots, panelShape, plywood, windowCenters, windowY } from './pigeonPanels';
 
 export { inventionFocus, inventionParts } from './inventionData';
 
-const DEVICE_ORIGIN = [-.74, .015, -.12];
-const DEVICE_YAW = .50;
+const DEVICE_ORIGIN = [-.74, .04, -.24];
+const DEVICE_YAW = .68;
+const INCH = .18;
 const noRaycast = () => null;
 const clampDelta = delta => Math.min(delta, .05);
 const targetColor = new Color('#ffb64a');
@@ -21,92 +23,100 @@ function SoftBox({ size, radius = .012, color, map, roughness = .65, metalness =
     return <mesh {...props} geometry={geometry} castShadow={false} receiveShadow><meshStandardMaterial color={color} map={map} roughness={roughness} metalness={metalness} /></mesh>;
 }
 
-function Screw({ position, radius = .010 }) {
-    return <mesh position={position} rotation={[Math.PI / 2, 0, 0]} castShadow={false}><cylinderGeometry args={[radius, radius, .008, 16]} /><meshStandardMaterial color="#3d4341" roughness={.43} metalness={.65} /></mesh>;
-}
-
-/** Real notched silhouettes and charred extrusion edges, rather than painted tabs. */
-function panelGeometry(width, height, holes) {
-    const shape = new Shape();
-    const x = width / 2, y = height / 2, inset = .014;
-    shape.moveTo(-x, -y);
-    const edge = (ax, ay, bx, by, nx, ny, segments) => {
-        for (let i = 0; i < segments; i += 1) {
-            const insetBy = i % 2 ? inset : 0;
-            const t0 = i / segments, t1 = (i + 1) / segments;
-            shape.lineTo(ax + (bx - ax) * t0 + nx * insetBy, ay + (by - ay) * t0 + ny * insetBy);
-            shape.lineTo(ax + (bx - ax) * t1 + nx * insetBy, ay + (by - ay) * t1 + ny * insetBy);
-        }
-        shape.lineTo(bx, by);
-    };
-    edge(-x, -y, x, -y, 0, 1, 12); edge(x, -y, x, y, -1, 0, 10);
-    edge(x, y, -x, y, 0, -1, 12); edge(-x, y, -x, -y, 1, 0, 10);
-    shape.closePath();
-    holes.forEach(([cx, cy, w, h]) => {
-        const path = new Path();
-        path.moveTo(cx - w / 2, cy - h / 2); path.lineTo(cx - w / 2, cy + h / 2);
-        path.lineTo(cx + w / 2, cy + h / 2); path.lineTo(cx + w / 2, cy - h / 2); path.closePath();
-        shape.holes.push(path);
-    });
-    return new ExtrudeGeometry(shape, { depth: .030, bevelEnabled: true, bevelSegments: 2, bevelSize: .0015, bevelThickness: .0015, steps: 1, material: 0, extrudeMaterial: 1 });
-}
-const NO_HOLES = [];
-const FRONT_HOLES = [[0,.215,.60,.235],[-.31,-.28,.072,.072],[.31,-.28,.072,.072]];
-const SIDE_HOLES = [[-.25,.255,.18,.145],[.25,.255,.18,.145],[-.35,-.17,.17,.17],[.045,-.14,.41,.49]];
-function WoodPanel({ wood, width = 1.16, height = 1.03, holes = NO_HOLES }) {
-    const geometry = useMemo(() => panelGeometry(width, height, holes), [width, height, holes]);
+function WoodPanel({ id, wood }) {
+    const geometry = useMemo(() => {
+        const panel = new ExtrudeGeometry(panelShape(id), {
+            depth: plywood, bevelEnabled: false, material: 0, extrudeMaterial: 1,
+        });
+        return panel.translate(0, 0, -plywood);
+    }, [id]);
     useEffect(() => () => geometry.dispose(), [geometry]);
-    return <mesh geometry={geometry} castShadow={false} receiveShadow>
-        <meshStandardMaterial attach="material-0" map={wood} color="#e8d5ad" roughness={.88}/>
-        <meshStandardMaterial attach="material-1" color="#69492e" roughness={.94}/>
+    return <mesh geometry={geometry} receiveShadow>
+        <meshStandardMaterial attach="material-0" map={wood} color="#fff4df" roughness={.88}/>
+        <meshStandardMaterial attach="material-1" color="#51301d" roughness={.94}/>
     </mesh>;
 }
 
-function FrontPanel({ wood, instructions }) {
+function RightPanel({ wood, instructions }) {
     return <>
-        <WoodPanel wood={wood} holes={FRONT_HOLES}/>
-        {[-.31,.31].map((x,index)=><group key={x} position={[x,-.28,.028]}>
-            <SoftBox size={[.072,.072,.018]} color="#27382f" radius={.003}/>
-            <SoftBox position={[0,0,.014]} size={[.035,.035,.021]} color={index ? '#b2b7a7' : '#c7cbbb'} radius={.006}/>
-            <Screw position={[-.024,-.024,.010]} radius={.005}/><Screw position={[.024,.024,.010]} radius={.005}/>
+        <WoodPanel id="right" wood={wood}/>
+        {buttonCenters.map(x => <group key={x} position={[x, buttonY, 0]}>
+            <SoftBox size={[.5, .5, .06]} position={[0, 0, -.115]} color="#433b37"/>
+            <SoftBox size={[.3, .3, .08]} position={[0, 0, -.056]} color="#90857a" metalness={.6}/>
+            <mesh position={[0, 0, .01]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[.085, .085, .1, 16]}/>
+                <meshStandardMaterial color="#191514"/>
+            </mesh>
         </group>)}
-        <mesh position={[0,-.145,.033]} raycast={noRaycast}><planeGeometry args={[.66,.13]}/><meshBasicMaterial map={instructions} transparent toneMapped={false} depthWrite={false}/></mesh>
+        <mesh position={[0, -1.08, .004]} raycast={noRaycast}>
+            <planeGeometry args={[3.07, .50]}/>
+            <meshBasicMaterial map={instructions} transparent toneMapped={false} depthWrite={false}/>
+        </mesh>
     </>;
 }
 
-function Window({ x, y, width, height, cross = false }) {
-    return <group position={[x,y,0]}>
-        <SoftBox position={[0,0,-.008]} size={[width-.01,height-.01,.018]} color="#152733" radius={.002}/>
-        {[-1,1].map(side=><mesh key={side} position={[side*.039,0,.006]}><sphereGeometry args={[.012,16,8]}/><meshStandardMaterial color="#a2d3f0" emissive="#448ace" emissiveIntensity={1.3} roughness={.3}/></mesh>)}
-        {cross && <>
-            <SoftBox position={[0,0,.035]} size={[.012,height,.016]} color="#aa885b" radius={.001}/>
-            <SoftBox position={[0,0,.035]} size={[width,.012,.016]} color="#aa885b" radius={.001}/>
-        </>}
-    </group>;
-}
-
-function SideFacade({ wood }) {
+function FrontPanel({ wood, door, led }) {
+    const floor = -frontHeight / 2;
+    const doorY = floor + doorHeight / 2;
     return <>
-        <WoodPanel wood={wood} width={1.10} holes={SIDE_HOLES}/>
-        <Window x={-.25} y={.255} width={.18} height={.145}/>
-        <Window x={.25} y={.255} width={.18} height={.145}/>
-        <Window x={-.35} y={-.17} width={.17} height={.17} cross/>
-        <SoftBox name="Inset side door" position={[.045,-.14,.012]} size={[.388,.466,.025]} color="#dec69b" map={wood} radius={.002} roughness={.9}/>
-        {[-.32,.035].map(y=><group key={y} position={[-.16,y,.035]}>
-            <SoftBox size={[.028,.05,.007]} color="#9d855f" radius={.002} metalness={.45} roughness={.6}/>
-            <mesh rotation={[0,0,0]}><cylinderGeometry args={[.006,.006,.054,12]}/><meshStandardMaterial color="#a4916b" metalness={.5} roughness={.5}/></mesh>
+        <WoodPanel id="front" wood={wood}/>
+        {windowCenters.map(x => <mesh key={x} position={[x, windowY, -.14]}>
+            <planeGeometry args={[.9, .9]}/>
+            <meshBasicMaterial color="#475399" toneMapped={false}/>
+        </mesh>)}
+        {lightSlots.map(x => <mesh key={x} position={[x, 1.5, -.13]}>
+            <planeGeometry args={[.55, .86]}/>
+            <meshBasicMaterial color="#526bd0" toneMapped={false}/>
+        </mesh>)}
+        {[0, 2].map(i => <group key={i} position={[(lightSlots[i] + lightSlots[i + 1]) / 2, 1.5, .018]}>
+            <SoftBox size={[1.02, .34, .032]} color="#1a1a24"/>
+            {[-.1, 0, .1].map(y => <SoftBox key={y} position={[0, y, .02]} size={[.19, .052, .012]} color="#c5895f"/>)}
+            {[-.39, .39].map(x => <group key={x} position={[x, 0, .04]}>
+                <SoftBox size={[.21, .21, .045]} color="#6182ee"/>
+                <mesh position={[0, 0, .024]}>
+                    <sphereGeometry args={[.086, 12, 8]}/>
+                    <meshBasicMaterial color="#edfaff" toneMapped={false}/>
+                </mesh>
+                <mesh position={[0, 0, .08]} raycast={noRaycast}>
+                    <planeGeometry args={[.72, .72]}/>
+                    <meshBasicMaterial map={led} transparent depthWrite={false} toneMapped={false}/>
+                </mesh>
+            </group>)}
         </group>)}
-        <mesh position={[.18,-.14,.030]}><circleGeometry args={[.009,20]}/><meshStandardMaterial color="#354338" roughness={.8}/></mesh>
+        <mesh position={[0, doorY, -.06]}>
+            <planeGeometry args={[doorWidth, doorHeight]}/>
+            <meshBasicMaterial color="#32180b"/>
+        </mesh>
+        <mesh name="Front door" position={[0, doorY - .02, -.064]} receiveShadow>
+            <boxGeometry args={[doorWidth - .075, doorHeight - .04, plywood]}/>
+            <meshStandardMaterial color="#eee0cc" map={door} roughness={.9}/>
+        </mesh>
+        {[-.3, -1.55].map(y => <group key={y} position={[-doorWidth / 2, y, .015]}>
+            <SoftBox size={[.19, .28, .035]} color="#c5a577" metalness={.4}/>
+            <mesh position={[0, 0, .035]}>
+                <cylinderGeometry args={[.036, .036, .32, 12]}/>
+                <meshStandardMaterial color="#e2c495" metalness={.55} roughness={.42}/>
+            </mesh>
+        </group>)}
+        <mesh position={[.75, -.84, .006]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[.085, .085, .085, 20]}/>
+            <meshStandardMaterial color="#221814" roughness={.6}/>
+        </mesh>
     </>;
 }
 
 function Display({ texture }) {
     return <>
-        <SoftBox size={[.74,.32,.025]} color="#31563e" radius={.005} roughness={.62}/>
-        <SoftBox position={[0,0,.022]} size={[.64,.255,.034]} color="#192820" radius={.010} roughness={.4}/>
-        <mesh position={[0,0,.041]}><planeGeometry args={[.55,.18]}/><meshBasicMaterial map={texture} toneMapped={false}/></mesh>
-        {[-.34,.34].map(x=>[-.13,.13].map(y=><Screw key={`${x}-${y}`} position={[x,y,.020]} radius={.008}/>))}
-        {Array.from({length:8},(_,i)=><SoftBox key={i} position={[-.21+i*.060,-.172,-.006]} size={[.013,.025,.013]} color="#c9b77c" radius={.001} metalness={.65} roughness={.4}/>)}
+        <SoftBox size={[3.24, 1.3, .06]} position={[0, 0, -.15]} color="#244331"/>
+        <SoftBox size={[2.98, .98, .16]} position={[0, 0, -.03]} color="#111210" radius={.03}/>
+        <mesh position={[0, 0, .052]}>
+            <planeGeometry args={[2.55, .62]}/>
+            <meshBasicMaterial map={texture} toneMapped={false}/>
+        </mesh>
+        {[-1.45, 1.45].map(x => <mesh key={x} position={[x, .61, .02]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[.087, .087, .05, 16]}/>
+            <meshStandardMaterial color="#211e19" roughness={.52} metalness={.5}/>
+        </mesh>)}
     </>;
 }
 
@@ -227,7 +237,10 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
     const refs=useRef({}); const originalMaterials=useRef(new WeakMap());
     const inspectCallback=useRef(onInspect); inspectCallback.current=onInspect;
     const target=useMemo(()=>new Vector3(),[]);
-    const textures=useMemo(()=>({wood:createBenchWoodTexture(),display:createDisplayTexture(),instructions:createFrontInstructionTexture(),mat:createAssemblyMatTexture()}),[]);
+    const textures = useMemo(() => ({
+        wood: createBenchWoodTexture(), door: createBenchWoodTexture(true), led: createLedTexture(),
+        display: createDisplayTexture(), instructions: createInstructionTexture(), mat: createAssemblyMatTexture(),
+    }), []);
     useEffect(()=>()=>Object.values(textures).forEach(texture=>texture.dispose()),[textures]);
     const setExploded=useCallback(value=>{if(controlledExploded===undefined)setInternalExploded(value);onExplode?.(value);},[controlledExploded,onExplode]);
     const setPart=useCallback(value=>{if(partId===undefined)setInternalPart(value);onPart?.(value);},[partId,onPart]);
@@ -259,19 +272,19 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
                 material.depthWrite = ghost ? false : original.depthWrite;
                 if (!material.emissive || original.emission.getHex() !== 0) return;
                 const highlighted = active && (selected === part.id || hovered === part.id);
-                const tint = material.map === textures.wood ? targetColor : material.color;
+                const tint = material.map === textures.wood || material.map === textures.door ? targetColor : material.color;
                 material.emissive.copy(highlighted ? tint : original.emission);
                 material.emissiveIntensity = highlighted ? (selected === part.id ? .40 : .20) : original.intensity;
             });
         }));
         invalidate();
-    },[active,hovered,selected,invalidate,textures.wood]);
+    },[active,hovered,selected,invalidate,textures]);
     useFrame((_,delta)=>{
         let moving=false;
         inventionParts.forEach(part=>{
             const object=refs.current[part.id];if(!object)return;
             target.set(...(exploded ? part.separated : part.assembled));
-            if(exploded && selected===part.id)target.addScaledVector(axisVectors[part.id],.065);
+            if(exploded && selected===part.id)target.addScaledVector(axisVectors[part.id],.36);
             const factor=reducedMotion ? 1 : 1-Math.exp(-11*clampDelta(delta));
             object.position.lerp(target,factor);
             if(object.position.distanceTo(target)>.001)moving=true;
@@ -297,21 +310,20 @@ export default function InventionBench({ projectId = 'pigeon-post', active = tru
     };
     const hover=(event,id)=>{event.stopPropagation();if(!active)return;setHovered(id);gl.domElement.style.cursor='pointer';};
     const partContent=part=>{
-        if(part.id==='enclosure' || part.id==='lid')return <WoodPanel wood={textures.wood} width={1.22} height={1.16}/>;
-        if(part.id==='side-left')return <SideFacade wood={textures.wood}/>;
-        if(part.id==='side-right')return <WoodPanel wood={textures.wood} width={1.10}/>;
-        if(part.id==='rear')return <WoodPanel wood={textures.wood}/>;
-        if(part.id==='front')return <FrontPanel wood={textures.wood} instructions={textures.instructions}/>;
-        if(part.id==='display')return <Display texture={textures.display}/>;
-        return <Electronics/>;
+        if (part.id === 'front') return <FrontPanel wood={textures.wood} door={textures.door} led={textures.led}/>;
+        if (part.id === 'right') return <RightPanel wood={textures.wood} instructions={textures.instructions}/>;
+        if (part.id === 'display') return <Display texture={textures.display}/>;
+        // The illustrative circuit board uses workshop units.
+        if (part.id === 'electronics') return <group scale={1 / INCH}><Electronics/></group>;
+        return <WoodPanel id={part.id} wood={textures.wood}/>;
     };
     return <group userData={{projectId:pigeonPost.id,requestedProjectId:projectId,experience:'aligned illustrative assembly'}}>
-        <SoftBox position={[0,.018,0]} size={[2.82,.036,1.82]} radius={.04} color="#3c5548" roughness={.96}/>
-        <mesh position={[0,.039,0]} rotation={[-Math.PI/2,0,0]} receiveShadow onPointerOver={event=>event.stopPropagation()}
+        <SoftBox position={[-.37,.018,-.24]} size={[2.82,.036,2.04]} radius={.04} color="#3c5548" roughness={.96}/>
+        <mesh position={[-.37,.039,-.24]} rotation={[-Math.PI/2,0,0]} receiveShadow onPointerOver={event=>event.stopPropagation()}
             onClick={event=>{event.stopPropagation();if(active && event.delta<6)assemble();}}>
-            <planeGeometry args={[2.78,1.78]}/><meshStandardMaterial map={textures.mat} roughness={.98}/>
+            <planeGeometry args={[2.78,2]}/><meshStandardMaterial map={textures.mat} roughness={.98}/>
         </mesh>
-        <group name="Pigeon Post assembly" position={DEVICE_ORIGIN} rotation={[0,DEVICE_YAW,0]}>
+        <group name="Pigeon Post assembly" position={DEVICE_ORIGIN} scale={INCH} rotation={[0,DEVICE_YAW,0]}>
             <AssemblyGuides visible={exploded}/>
             {inventionParts.map(part=><group name={`${part.number} · ${part.label}`} userData={{partId:part.id}} key={part.id}
                 ref={element=>{refs.current[part.id]=element;}} position={part.assembled} rotation={part.orientation}

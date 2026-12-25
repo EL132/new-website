@@ -25,13 +25,15 @@ export function canvasTexture(source) {
     return texture;
 }
 
-export function createBenchWoodTexture() {
+export function createBenchWoodTexture(door = false) {
     const source = canvas(512, 512); const c = source.getContext('2d');
-    c.fillStyle = '#d4b781'; c.fillRect(0, 0, 512, 512);
+    c.fillStyle = '#f1deb8'; c.fillRect(0, 0, 512, 512);
+    c.save();
+    if (door) { c.translate(512, 0); c.rotate(Math.PI / 2); }
     for (let i = 0; i < 210; i += 1) {
         const y = i * 2.5;
-        c.strokeStyle = `rgba(101,69,35,${.035 + (i % 7) * .009})`;
-        c.lineWidth = i % 5 === 0 ? 1.4 : .6;
+        c.strokeStyle = `rgba(101,69,35,${.025 + (i % 7) * .006})`;
+        c.lineWidth = i % 5 === 0 ? 2.6 : .7;
         c.beginPath();
         for (let x = 0; x <= 512; x += 8) {
             const yy = y + Math.sin(x * .014 + i * .12) * (1.5 + (i % 6)) + Math.sin(x * .041 + i) * .8;
@@ -39,8 +41,33 @@ export function createBenchWoodTexture() {
         }
         c.stroke();
     }
-    const texture = canvasTexture(source); texture.wrapS = texture.wrapT = RepeatWrapping;
+    c.restore();
+    if (door) {
+        // A slight shadow falls onto the door just inside the laser-cut opening.
+        for (const [x, y, w, h] of [[0, 0, 0, 50], [0, 0, 45, 0], [512, 0, -36, 0]]) {
+            const shadow = c.createLinearGradient(x, y, x + w, y + h);
+            shadow.addColorStop(0, 'rgba(58, 28, 9, .55)');
+            shadow.addColorStop(1, 'rgba(58, 28, 9, 0)');
+            c.fillStyle = shadow; c.fillRect(0, 0, 512, 512);
+        }
+        return canvasTexture(source);
+    }
+    const texture = canvasTexture(source);
+    texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.repeat.set(.16, .16);
     return texture;
+}
+
+export function createLedTexture() {
+    const source = canvas(128, 128);
+    const c = source.getContext('2d');
+    const glow = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(.22, '#d9f8ff');
+    glow.addColorStop(.4, '#539aff99');
+    glow.addColorStop(1, '#5766ff00');
+    c.fillStyle = glow; c.fillRect(0, 0, 128, 128);
+    return canvasTexture(source);
 }
 
 const INK = '#173d34';
@@ -60,22 +87,20 @@ export function createBenchLabelTexture(title, primary, narrow) {
     return canvasTexture(source);
 }
 
-/** Laser-style engraving; the front panel supplies the wood behind the alpha. */
-export function createFrontInstructionTexture() {
-    const source = canvas(1024, 200); const c = source.getContext('2d');
-    c.textBaseline = 'top';
-    c.fillStyle = '#342a1f'; c.font = `600 60px ${FONT}`;
-    c.fillText('hold to record · press to send', 12, 18, 1000);
-    c.fillStyle = '#493b2a'; c.font = `40px ${FONT}`;
-    c.fillText('a little message, from far away', 12, 108, 1000);
+/** The two engraved lines below the LCD on the right panel. */
+export function createInstructionTexture() {
+    const source = canvas(1024, 168); const c = source.getContext('2d');
+    c.fillStyle = '#422713'; c.font = 'bold 42px monospace';
+    c.fillText('Press and hold the right button to record', 4, 54, 1016);
+    c.fillText('Press the left button to confirm and send', 4, 138, 1016);
     return canvasTexture(source);
 }
 
 export function createDisplayTexture() {
-    const source = canvas(640, 200); const c = source.getContext('2d');
-    c.fillStyle = '#9bc43c'; c.fillRect(0, 0, 640, 200);
-    c.fillStyle = '#284b25'; c.font = '49px monospace';
-    c.fillText('Something to', 28, 78); c.fillText('share?', 28, 150);
+    const source = canvas(640, 156); const c = source.getContext('2d');
+    c.fillStyle = '#adf32d'; c.fillRect(0, 0, 640, 156);
+    c.fillStyle = '#335c1e'; c.font = '60px monospace';
+    c.fillText('Something', 24, 64); c.fillText('to share?', 24, 134);
     c.fillStyle = '#cce18330';
     for (let x = 0; x < 640; x += 5) c.fillRect(x, 0, 1, 200);
     return canvasTexture(source);

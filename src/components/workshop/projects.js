@@ -123,12 +123,12 @@ export const projects = [
             {
                 type: 'image',
                 src: projectAsset('pigeon-post-pair.png'),
-                alt: 'The finished Pigeon Post pair, showing the LCD front, side door, blue-lit windows and laser-cut joints.',
+                alt: 'Two wooden Pigeon Post boxes, each with a front door between two windows, blue LEDs above and a green LCD on the right side.',
             },
             {
                 type: 'image',
                 src: projectAsset('pigeon-post.jpg'),
-                alt: 'Two laser-cut wooden Pigeon Post devices, one with a green screen reading “Something to share!”',
+                alt: 'Two laser-cut wooden Pigeon Post devices, one with a green screen reading “Something to share?”',
             },
         ],
         links: [
@@ -176,27 +176,5 @@ export const projects = [
         links: [],
     },
     woodenBench,
-    {
-        id: 'woodworking-table',
-        title: 'Woodworking Table',
-        category: 'sawdust & stitches',
-        status: 'coming soon',
-        description: 'A place to make the next thing. Photos and a build story are coming soon.',
-        toolsMaterials: ['woodworking'],
-        assets: [],
-        links: [],
-        comingSoon: true,
-    },
-    {
-        id: 'wooden-mallet',
-        title: 'Wooden Mallet',
-        category: 'sawdust & stitches',
-        status: 'coming soon',
-        description: 'A small tool made by hand. Photos and a build story are coming soon.',
-        toolsMaterials: ['woodworking'],
-        assets: [],
-        links: [],
-        comingSoon: true,
-    },
 ];
 

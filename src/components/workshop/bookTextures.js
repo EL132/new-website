@@ -10,8 +10,6 @@ export const bookSpreads = [
     { id: 'towels', title: 'Embroidered Kitchen Towels', projectId: 'embroidered-kitchen-towels', kind: 'finished' },
     { id: 'towels-notes', title: 'Towels · material notes', projectId: 'embroidered-kitchen-towels', kind: 'materials' },
     { id: 'bench', title: 'Wooden bench', projectId: 'wooden-bench', kind: 'gallery' },
-    { id: 'table', title: 'Woodworking Table', projectId: 'woodworking-table', kind: 'pending' },
-    { id: 'mallet', title: 'Wooden Mallet', projectId: 'wooden-mallet', kind: 'pending' },
 ];
 export const spreadForProject = id => Math.max(0, bookSpreads.findIndex(spread => spread.projectId === id));
 
@@ -95,22 +93,6 @@ function photo(ctx, project, images, rect, detail = false, asset = project.asset
     }
     return asset;
 }
-function drawing(ctx, id, x, y, width, height) {
-    ctx.save(); ctx.translate(x + width / 2, y + height / 2);
-    ctx.strokeStyle = '#8c7960'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-    if (id === 'wooden-mallet') {
-        ctx.rotate(-.28); ctx.strokeRect(-width * .22, -height * .20, width * .44, height * .20);
-        ctx.strokeRect(-width * .027, 0, width * .054, height * .39);
-        for (let i = 0; i < 4; i += 1) { ctx.beginPath(); ctx.moveTo(-width * .18, -height * .16 + i * 12); ctx.lineTo(width * .18, -height * .16 + i * 12); ctx.stroke(); }
-    } else {
-        ctx.strokeRect(-width * .32, -height * .12, width * .64, height * .065);
-        for (const sign of [-1, 1]) {
-            ctx.beginPath(); ctx.moveTo(sign * width * .27, -height * .055); ctx.lineTo(sign * width * .27, height * .29); ctx.stroke();
-        }
-        ctx.beginPath(); ctx.moveTo(-width * .27, height * .16); ctx.lineTo(width * .27, height * .16); ctx.stroke();
-    }
-    ctx.restore();
-}
 function footer(result, index, side, focused) {
     const { ctx, hitRegions: hits } = result;
     const left = side === 'left';
@@ -154,18 +136,19 @@ function contents(left, right, images) {
     label(left.ctx, 'a working sketchbook', 80, 766, 42);
     label(right.ctx, 'CONTENTS', 75, 69, 39, WINE);
     font(right.ctx, 70, 400, true); right.ctx.fillStyle = INK; right.ctx.fillText('Things I make', 73, 130);
+    const x = 72, width = 816, gap = 24;
+    const height = (858 - gap * (craftProjects.length - 1)) / craftProjects.length;
     craftProjects.forEach((project, index) => {
-        const x = 72; const y = 226 + index * 178; const width = 816; const height = 162;
+        const y = 236 + index * (height + gap);
         right.ctx.fillStyle = '#f8f3e8'; right.ctx.strokeStyle = '#ac9976'; right.ctx.lineWidth = 3;
         rounded(right.ctx, x, y, width, height, 8); right.ctx.fill(); right.ctx.stroke();
-        if (project.assets.length) photo(right.ctx, project, images, { x: x + 12, y: y + 12, width: 142, height: 138 });
-        else drawing(right.ctx, project.id, x + 12, y + 12, 142, 138);
-        font(right.ctx, 43, 600); right.ctx.fillStyle = INK;
-        const title = wrap(right.ctx, project.title, 620);
-        const top = y + (title.length === 1 ? 34 : 12);
-        title.forEach((line, i) => right.ctx.fillText(line, x + 172, top + i * 46));
-        label(right.ctx, project.comingSoon ? project.status : `${project.year}  ·  ${project.gallery ? project.status : 'embroidery'}`, x + 172,
-            top + title.length * 46 + 7, 38, project.comingSoon ? WINE : MUTED);
+        photo(right.ctx, project, images, { x: x + 16, y: y + 16, width: 210, height: height - 32 });
+        font(right.ctx, 46, 600); right.ctx.fillStyle = INK;
+        const title = wrap(right.ctx, project.title, width - 270);
+        const top = y + (height - title.length * 54 - 52) / 2;
+        title.forEach((line, i) => right.ctx.fillText(line, x + 248, top + i * 54));
+        label(right.ctx, `${project.year}  ·  ${project.gallery ? project.status : 'embroidery'}`, x + 248,
+            top + title.length * 54 + 12, 40);
         right.hitRegions.push({ x, y, width, height, action: 'project', projectId: project.id });
     });
 }
@@ -251,18 +234,6 @@ function gallerySpread(left, right, project, images) {
     });
 }
 
-function pending(left, right, project) {
-    heading(left, 'COMING SOON', project.title);
-    drawing(left.ctx, project.id, 95, 360, 770, 550);
-    paragraph(left.ctx, 'Project sketch · photograph coming soon', 77, 980, 806, 42, 53);
-    heading(right, 'COMING SOON', 'A record still to come');
-    paragraph(right.ctx, project.description, 76, 312, 804, 46, 65);
-    rule(right.ctx, 580);
-    label(right.ctx, 'WHAT IS RECORDED', 77, 625, 39, WINE);
-    paragraph(right.ctx, 'Woodworking. Photos, materials, dimensions and a build account have not been added yet.', 77, 700, 800, 45, 61);
-    button(right.ctx, right.hitRegions, 'back to the contents  ←', 74, 1016, 812, 'contents');
-}
-
 /** Canvas UV hit regions are pixels with a top-left origin, never DOM overlays. */
 export function createBookSpread(index, { images = {}, reveal = false, pageSide = null } = {}) {
     const spread = bookSpreads[index] || bookSpreads[0];
@@ -272,7 +243,6 @@ export function createBookSpread(index, { images = {}, reveal = false, pageSide 
     else if (spread.kind === 'finished') finished(left, right, project, images, index);
     else if (spread.kind === 'materials') materials(left, right, project, images, reveal);
     else if (spread.kind === 'gallery') gallerySpread(left, right, project, images);
-    else pending(left, right, project);
     footer(left, index, 'left', pageSide === 'left'); footer(right, index, 'right', pageSide === 'right');
     return { left, right, project, spread, sample: spread.kind === 'materials' ? (project.id === 'embroidered-sweatshirt' ? 'burgundy' : 'linen') : null };
 }

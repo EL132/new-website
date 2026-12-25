@@ -1,13 +1,12 @@
 import { bookSpreads, craftProjects, spreadForProject } from './bookTextures';
 import { woodenBench } from './woodenBench';
 
-test('the bench is a separate craft entry and the two pending projects remain pending', () => {
-    expect(craftProjects).toContain(woodenBench);
-    expect(bookSpreads[spreadForProject(woodenBench.id)]).toMatchObject({ projectId: 'wooden-bench', kind: 'gallery' });
-    for (const id of ['woodworking-table', 'wooden-mallet']) {
-        expect(craftProjects.find(project => project.id === id)).toMatchObject({ comingSoon: true, status: 'coming soon' });
-        expect(bookSpreads[spreadForProject(id)].kind).toBe('pending');
-    }
+test('the craft book ends with Wooden bench and only lists projects with spreads', () => {
+    const ids = craftProjects.map(project => project.id);
+    expect(ids).toEqual(['embroidered-sweatshirt', 'embroidered-kitchen-towels', 'wooden-bench']);
+    expect([...new Set(bookSpreads.slice(1).map(spread => spread.projectId))]).toEqual(ids);
+    expect(spreadForProject(woodenBench.id)).toBe(bookSpreads.length - 1);
+    expect(bookSpreads[bookSpreads.length - 1].kind).toBe('gallery');
 });
 
 test('the cover opens at its capture position in the complete photo sequence', () => {

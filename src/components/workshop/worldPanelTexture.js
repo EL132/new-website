@@ -86,21 +86,10 @@ function drawArtwork(context, project, images, x, y, width, height, contain = fa
         const cy = y + height / 2;
         context.save();
         context.translate(cx, cy - 10);
-        if (project.id === 'wooden-mallet') {
-            context.rotate(-0.35);
-            context.strokeRect(-width * 0.17, -height * 0.19, width * 0.34, height * 0.28);
-            context.strokeRect(-width * 0.025, height * 0.09, width * 0.05, height * 0.35);
-        } else if (project.id === 'woodworking-table') {
-            context.strokeRect(-width * 0.25, -height * 0.1, width * 0.5, height * 0.08);
-            context.beginPath();
-            context.moveTo(-width * 0.2, -height * 0.02); context.lineTo(-width * 0.2, height * 0.28);
-            context.moveTo(width * 0.2, -height * 0.02); context.lineTo(width * 0.2, height * 0.28); context.stroke();
-        } else {
-            context.beginPath();
-            context.arc(0, 0, Math.min(width, height) * 0.18, 0, Math.PI * 2);
-            context.moveTo(-width * 0.1, 0); context.lineTo(width * 0.1, 0);
-            context.moveTo(0, -height * 0.1); context.lineTo(0, height * 0.1); context.stroke();
-        }
+        context.beginPath();
+        context.arc(0, 0, Math.min(width, height) * 0.18, 0, Math.PI * 2);
+        context.moveTo(-width * 0.1, 0); context.lineTo(width * 0.1, 0);
+        context.moveTo(0, -height * 0.1); context.lineTo(0, height * 0.1); context.stroke();
         context.restore();
         setFont(context, 25);
         context.textAlign = 'center';
