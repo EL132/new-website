@@ -1,385 +1,439 @@
-"""A resting blue-merle Australian shepherd and an upholstered oval dog bed.
+"""Resting blue merle Australian shepherd. Blender coordinates, facing -Y.
 
-Only adds named, editable objects. Standard Principled materials and a packed,
-UV-mapped merle image export directly to glTF; no procedural shader dependence.
+The dog and tailoring share a local coordinate system. Rebuild the contact
+surfaces together so the pads of the feet follow the depressions in the bed.
 """
+from math import cos, pi, sin, sqrt, exp, tau
+from mathutils import Euler, Vector
 import bpy
-import math
-import random
-from mathutils import Vector
+import numpy as np
 
-TAU = math.tau
+import dog_bed
 
 
-def _linear(value):
-    return value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4
+def _linear(rgb):
+    return tuple(c / 12.92 if c <= .04045 else ((c + .055) / 1.055)**2.4 for c in rgb)
 
 
-def _material(name, color, rough=.82, metal=0):
-    name = 'Resting Aussie / ' + name
-    material = bpy.data.materials.get(name)
-    if material:
-        return material
-    material = bpy.data.materials.new(name)
-    material.use_nodes = True
-    color = tuple(_linear(c) for c in color)
-    material.diffuse_color = (*color, 1)
-    shader = material.node_tree.nodes.get('Principled BSDF')
-    shader.inputs['Base Color'].default_value = (*color, 1)
+def _material(name, rgb, rough=.86):
+    mat = bpy.data.materials.new('Resting Aussie / ' + name)
+    mat.use_nodes = True
+    mat.diffuse_color = (*_linear(rgb), 1)
+    shader = mat.node_tree.nodes['Principled BSDF']
+    shader.inputs['Base Color'].default_value = mat.diffuse_color
     shader.inputs['Roughness'].default_value = rough
-    shader.inputs['Metallic'].default_value = metal
-    return material
+    return mat
 
 
-def _merle_material():
-    material = _material('blue merle coat', (.48,.54,.57), .9)
-    if material.node_tree.nodes.get('Packed merle coat image'):
-        return material
+CREAM = (.972, .939, .845)
+INK = (.126, .147, .187)
+COPPER = (.805, .507, .265)
+BLUE = (.446, .529, .603)
+
+
+def _coat():
+    """Paint a single packed atlas in surface coordinates. The seams of the
+    saddle and plume are underneath. The face seam is behind the skull.
+    """
+    mat = _material('blue merle and ivory', BLUE, .93)
     size = 512
-    rng = random.Random(437)
-    grids = {n: [[rng.random() for _ in range(n)] for _ in range(n)] for n in (9,23,61)}
+    y, x = (np.indices((size, size)) + .5) / size
+    rgb = np.zeros((size, size, 3))
+    rgb[:] = BLUE
 
-    def noise(u, v, n):
-        x, y = u*n, v*n
-        ix, iy = int(x), int(y)
-        tx, ty = x-ix, y-iy
-        tx, ty = tx*tx*(3-2*tx), ty*ty*(3-2*ty)
-        g = grids[n]
-        a = g[iy%n][ix%n]*(1-tx)+g[iy%n][(ix+1)%n]*tx
-        b = g[(iy+1)%n][ix%n]*(1-tx)+g[(iy+1)%n][(ix+1)%n]*tx
-        return a*(1-ty)+b*ty
+    def paint(mask, color):
+        a = np.clip(mask, 0, 1)[..., None]
+        rgb[:] = rgb * (1 - a) + a * color
 
-    pixels=[]
-    for j in range(size):
-        v=j/size
-        for i in range(size):
-            u=i/size
-            large,detail,grain=noise(u,v,9),noise(u,v,23),noise(u,v,61)
-            pattern=detail*.66+grain*.34
-            if pattern < .34:
-                blend=max(0,min(1,(pattern-.20)/.14))
-                color=(.075+.065*blend,.088+.075*blend,.10+.08*blend)
-            elif pattern < .405:
-                blend=(pattern-.34)/.065
-                color=(.14+.27*blend,.163+.29*blend,.18+.30*blend)
-            else:
-                blend=max(0,min(1,(large-.2)/.65))
-                color=(.41+.23*blend,.457+.22*blend,.482+.22*blend)
-            texture=(grain-.5)*.038+math.sin(u*TAU*320+math.sin(v*TAU*15)*2)*.006
-            pixels.extend((max(0,min(1,color[0]+texture)),max(0,min(1,color[1]+texture)),max(0,min(1,color[2]+texture)),1))
-    image=bpy.data.images.new('Aussie blue-merle / mottled and softly feathered',width=size,height=size,alpha=True)
-    image.pixels.foreach_set(pixels)
-    image.file_format='PNG'
+    def edge(distance):
+        return np.clip(.5 + 155*distance, 0, 1)
+
+    # The saddle is a sequence of broad, irregular slate patches. A few
+    # smaller breaks along their edges carry the merle pattern into the tail.
+    v = (y-.57)/.41
+    s = x + .016*np.sin(23*v+11*x) + .006*np.sin(65*v+12*x)
+    t = v + .030*np.sin(22*x+7*v) + .009*np.sin(56*x-9*v)
+    for color, spots in (
+        ((.60, .657, .698), [(.30,.6,.18,.30), (.55,.34,.12,.22), (.14,.26,.13,.11)]),
+        ((.247,.304,.378), [(.12,.53,.16,.18), (.42,.33,.13,.18), (.53,.68,.13,.21),
+                            (.29,.78,.11,.13), (.53,.50,.05,.05)]),
+        (INK, [(.20,.53,.105,.14), (.33,.26,.062,.107), (.45,.69,.097,.15),
+               (.25,.84,.05,.056), (.24,.35,.024,.039), (.36,.56,.027,.04),
+               (.56,.43,.047,.075), (.14,.73,.031,.048)])):
+        for cx, cy, w, h in spots:
+            paint(edge((1 - ((s-cx)/w)**2 - ((t-cy)/h)**2)*.045), color)
+    paint(edge(x - .58 - .048*np.cos(t*tau) + .018*np.sin(v*28) +
+               .008*np.sin(93*v + x*12)), CREAM)
+    # A separate strip below the saddle carries the white-tipped brush.
+    band = y < .55
+    paint(band, BLUE)
+    paint(band * edge(.48 + .18*np.sin(55*y+7*x) - x), (.25,.30,.365))
+    paint(band * edge(x - .647 + .025*np.sin(y*71) + .012*np.sin(y*217)), CREAM)
+
+    # Face markings follow the eye sockets and curved bridge continuously.
+    z = (y-.02)/.425
+    face = y < .47
+    u = (x-.5)*tau
+    a = abs(u)
+    paint(face, (.30,.36,.43))
+    paint(face * edge(.35 + .08*np.sin(u*4+z*6) - np.sin(u)), BLUE)
+    paint(face * edge(.23 - abs(u+.38+.20*np.sin(z*6)+.05*np.sin(z*14))), (.573,.638,.695))
+    paint(face * edge(.15 - abs(u-1.31+.19*np.sin(z*14))), INK)
+    eye_mask = 1 - ((a-.59)/.58)**2 - ((z-.49)/.305)**2 + .08*np.sin(u*12+z*9)
+    paint(face * edge(eye_mask*.10), INK)
+    paint(face * edge(.33 - z + .054*np.sin(5*a+.5) + .018*np.sin(13*u)), CREAM)
+    cheek = 1 - ((a-.839)/.45)**2 - ((z-.358-.03*np.sin(6*a))/.112)**2
+    paint(face * edge(.08*cheek), COPPER)
+    brow = 1 - ((a-.585)/.212)**2 - ((z-.708+.08*(a-.58))/.053)**2
+    paint(face * edge(.09*brow), (.92,.626,.338))
+    blaze = .144 + .11*np.exp(-((z-.804)/.137)**2) + .23*np.exp(-((z-.38)/.13)**2)
+    paint(face * edge(blaze - abs(u+.032*np.sin(z*10)) + .013*np.sin(44*z)), CREAM)
+    # Blend out the longitudinal seam around the occiput and flatten the
+    # markings at the poles before the end caps close the dome.
+    paint(face * np.clip((a-1.65)*1.7,0,1), (.30,.36,.43))
+    paint(face * np.clip((z-.906)*12,0,1), BLUE)
+    paint(face * edge(.11-z), CREAM)
+    # Low-contrast grain follows the hair direction, leaving the face quiet.
+    rgb += np.where(face, .004*np.sin(304*u+5*np.sin(z*9)),
+                    .009*np.sin(508*v+6*np.sin(x*14+v*5)) * np.sin(68*x))[...,None]
+    pixels = np.ones((size,size,4), dtype=np.float32)
+    pixels[:,:,:3] = np.clip(rgb, 0, 1)
+    image = bpy.data.images.new('Aussie | painted saddle, plume and blaze', size, size, alpha=False)
+    image.pixels.foreach_set(pixels.ravel())
     image.pack()
-    node=material.node_tree.nodes.new('ShaderNodeTexImage')
-    node.name='Packed merle coat image'
-    node.image=image
-    material.node_tree.links.new(node.outputs['Color'],material.node_tree.nodes.get('Principled BSDF').inputs['Base Color'])
-    return material
+    tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = image
+    tex.location = (-450, 270)
+    mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+    return mat
+
+
+def _smooth(profiles, steps):
+    """Sample a Catmull-Rom loft including the two end profiles."""
+    values = np.asarray(profiles, dtype=float)
+    for i in range(len(values)-1):
+        a, b = values[max(0, i-1)], values[i]
+        c, d = values[i+1], values[min(i+2, len(values)-1)]
+        for j in range(steps):
+            t = j / steps
+            yield b + .5*t*((c-a) + t*((2*a-5*b+4*c-d) + t*(3*(b-c)+d-a)))
+    yield values[-1]
+
+
+def _supported(x, y, z):
+    # Compress the low side of each cross-section over the fabric. Round the
+    # corner where it lifts away rather than cutting the coat at a plane.
+    ground = dog_bed.surface(x, y)
+    gap = z-ground
+    if gap < .024:
+        z = ground + max(0, gap+.024)**2/.096
+    return x, y, z
 
 
 class _Dog:
-    def __init__(self, center, scale, collection=None):
-        self.center, self.scale=Vector(center),scale*.75
-        self.offset=Vector((0,0,0))
-        self.objects=[]
-        self.collection=collection
-        if self.collection is None:
-            self.collection=bpy.data.collections.new('Resting Australian shepherd and stitched sage bed')
-            bpy.context.scene.collection.children.link(self.collection)
-        self.merle=_merle_material()
-        self.gray=_material('silver guard hairs',(.47,.53,.56))
-        self.lightgray=_material('pale silver guard hairs',(.66,.70,.71))
-        self.charcoal=_material('charcoal ear and guard hairs',(.11,.13,.14))
-        self.white=_material('warm white mane and paws',(.91,.90,.86),.93)
-        self.tan=_material('copper tan cheeks and socks',(.66,.43,.25),.91)
-        self.darktan=_material('deep copper shading',(.47,.29,.17),.9)
-        self.nose=_material('velvet charcoal nose',(.055,.063,.065),.48)
-        self.black=_material('pupil and nostrils',(.016,.023,.025),.33)
-        self.lid=_material('soft dark eyelids',(.12,.13,.12),.8)
-        self.blue=_material('blue iris',(.28,.55,.64),.28)
-        self.amber=_material('amber iris',(.59,.36,.13),.28)
-        self.glint=_material('eye highlights',(.98,.98,.95),.15)
-        self.sage=_material('sage woven bed',(.40,.48,.38),.94)
-        self.sage_light=_material('sage inset cushion',(.51,.58,.46),.96)
-        self.seam=_material('olive bed piping',(.30,.38,.28),.95)
-        self.thread=_material('flax stitch thread',(.72,.73,.59),.92)
+    def __init__(self, center, scale, collection):
+        self.center = Vector(center)
+        self.scale = scale*.75
+        self.objects = []
+        self.collection = collection
+        self.coat = _coat()
+        self.ivory = _material('warm white mane and paws', CREAM, .92)
+        self.slate = _material('silver blue feathering', BLUE)
+        self.ink = _material('folded charcoal ears', INK)
+        self.tan = _material('copper points', COPPER)
+        self.nose = _material('velvet charcoal nose', (.065,.069,.088), .51)
+        self.eye = _material('deep brown eyes and lips', (.056,.030,.027), .26)
+        self.blue = _material('blue iris', (.33,.705,.823), .29)
+        self.amber = _material('amber iris', (.79,.472,.17), .30)
+        self.glint = _material('eye highlights', (1,.995,.935), .16)
+        self.sage = _material('sage woven bed', (.38,.488,.366), .98)
+        self.sage_light = _material('sage inset cushion', (.542,.612,.462), .98)
+        self.seam = _material('olive bed piping', (.264,.35,.251), .95)
+        self.thread = _material('flax stitch thread', (.825,.752,.549), .96)
+        self.head_center = Vector((.487,-.269,.633))
+        self.head_rotation = Euler((-.120, .082, .302), 'XYZ').to_matrix()
 
-    def point(self, co):
-        return self.center+(Vector(co)+self.offset)*self.scale
+    def head_point(self, p):
+        return self.head_center + self.head_rotation @ Vector(p)
 
     def mesh(self, name, verts, faces, material, uv=None, smooth=True, subdivision=0):
-        data=bpy.data.meshes.new('Aussie / '+name)
-        data.from_pydata([self.point(v) for v in verts],[],faces)
+        data = bpy.data.meshes.new('Aussie / '+name)
+        data.from_pydata([self.center + Vector(p)*self.scale for p in verts], [], faces)
         data.materials.append(material)
         data.update()
         for poly in data.polygons:
-            poly.use_smooth=smooth
+            poly.use_smooth = smooth
         if uv:
-            layer=data.uv_layers.new(name='coat surface UV')
-            for face in data.polygons:
-                for loop in face.loop_indices:
-                    layer.data[loop].uv=uv[data.loops[loop].vertex_index]
-        obj=bpy.data.objects.new('Aussie | '+name,data)
+            layer = data.uv_layers.new(name='coat surface UV')
+            for loop, coord in zip(layer.data, uv):
+                loop.uv = coord
+        obj = bpy.data.objects.new('Aussie | '+name, data)
         self.collection.objects.link(obj)
-        obj['character']='resting blue-merle Australian shepherd'
+        obj['character'] = 'resting blue-merle Australian shepherd'
         self.objects.append(obj)
         if subdivision:
-            modifier=obj.modifiers.new('soft sculpted surface','SUBSURF')
-            modifier.subdivision_type='CATMULL_CLARK'
-            modifier.levels=modifier.render_levels=subdivision
+            sub = obj.modifiers.new('round the folds', 'SUBSURF')
+            sub.levels = sub.render_levels = subdivision
         return obj
 
-    def ellipsoid(self,name,center,radii,material,rotation=0,segments=40,rings=24,warp=0):
-        verts,uv=[],[]
-        for j in range(rings+1):
-            theta=math.pi*j/rings
-            for i in range(segments+1):
-                phi=TAU*i/segments
-                d=1+warp*math.sin(phi*3+.3)*math.sin(theta)**2+warp*.4*math.cos(phi*5-theta*3)
-                xx=radii[0]*math.sin(theta)*math.cos(phi)*d
-                yy=radii[1]*math.sin(theta)*math.sin(phi)*d
-                zz=radii[2]*math.cos(theta)
-                verts.append((center[0]+xx*math.cos(rotation)-yy*math.sin(rotation),
-                              center[1]+xx*math.sin(rotation)+yy*math.cos(rotation),center[2]+zz))
-                uv.append((i/segments,j/rings))
-        faces=[]
-        for j in range(rings):
-            for i in range(segments):
-                a=j*(segments+1)+i
-                faces.append((a,a+segments+1,a+segments+2,a+1))
-        return self.mesh(name,verts,faces,material,uv)
+    def rings(self, name, rings, material, tex=None, head=False, sub=0):
+        """Closed rings with shared positions across the texture seam."""
+        n, m = len(rings[0]), len(rings)-1
+        verts = [self.head_point(p) if head else p for ring in rings for p in ring]
+        faces, uv = [], []
+        for j in range(m):
+            for i in range(n):
+                k = (i+1)%n
+                faces.append((j*n+i,j*n+k,(j+1)*n+k,(j+1)*n+i))
+                if tex:
+                    uv.extend((tex(j,i/n),tex(j,(i+1)/n),tex(j+1,(i+1)/n),tex(j+1,i/n)))
+        faces.extend((tuple(reversed(range(n))),tuple(range(m*n,(m+1)*n))))
+        if tex:
+            for j in (0,m):
+                uv.extend([tex(j,.5)]*n)
+        return self.mesh(name, verts, faces, material, uv, subdivision=sub)
 
-    def sweep(self,name,profiles,material,segments=24,subdivision=1):
-        # Profiles are (x,y,z,horizontal radius,vertical radius).
-        verts,uv=[],[]
-        for j,p in enumerate(profiles):
-            prev=Vector(profiles[max(0,j-1)][:3]);nxt=Vector(profiles[min(len(profiles)-1,j+1)][:3])
-            tangent=nxt-prev
-            tangent.z=0
-            if tangent.length < .0001: tangent=Vector((1,0,0))
+    def loft(self, name, profiles, material, n=28, steps=4, band=None, feet=False):
+        """Planar sections around the curl, specified by center, half-width,
+        half-height and the angle the section has turned towards the viewer.
+        """
+        rings = []
+        for x,y,z,w,h,angle in _smooth(profiles,steps):
+            ring = []
+            for i in range(n):
+                a = tau*i/n - pi/2
+                lateral = w*cos(a)
+                xx, yy = x+sin(angle)*lateral, y+cos(angle)*lateral
+                zz = z + h*sin(a)
+                if feet:
+                    # Four toe lobes. The two central digits extend furthest.
+                    f = max(0, min(1, (abs(y)-.53)/.134))
+                    grooves = sum(exp(-((lateral-d)/.0085)**2) for d in (-.058,0,.058))
+                    yy += f*(.015*grooves + 1.65*lateral**2)
+                    zz -= f * .013*grooves*max(0,sin(a))*min(1,h/.039)
+                ring.append(_supported(xx,yy,zz))
+            rings.append(ring)
+        tex = None
+        if band:
+            tex = lambda j,v: (.012+.976*j/(len(rings)-1), band[0]+band[1]*v)
+        self.rings(name,rings,material,tex)
+
+    def oval(self, name, center, radii, mat, tilt=(0,0,0), n=20, m=12, head=True):
+        rot = Euler(tilt,'XYZ').to_matrix()
+        rings = []
+        for j in range(m+1):
+            t = (pi-.025)*(j/m-.5)
+            rings.append([Vector(center)+rot @ Vector((radii[0]*cos(t)*cos(tau*i/n),
+                         radii[1]*cos(t)*sin(tau*i/n),radii[2]*sin(t))) for i in range(n)])
+        self.rings(name,rings,mat,head=head)
+
+    def lock(self, name, points, widths, mat, head=False, depth=.56, steps=3, n=9):
+        """A flattened curved lock, or a fine tapered lid or mouth line."""
+        path = list(_smooth([(*p,w) for p,w in zip(points,widths)],steps))
+        rings = []
+        for i, p in enumerate(path):
+            tangent = Vector(path[min(i+1,len(path)-1)][:3])-Vector(path[max(i-1,0)][:3])
             tangent.normalize()
-            side=Vector((-tangent.y,tangent.x,0))
-            for i in range(segments+1):
-                angle=TAU*i/segments
-                q=Vector(p[:3])+side*(math.cos(angle)*p[3])+Vector((0,0,math.sin(angle)*p[4]))
-                verts.append(tuple(q))
-                uv.append((j/(len(profiles)-1),i/segments))
-        faces=[]
-        for j in range(len(profiles)-1):
-            for i in range(segments):
-                a=j*(segments+1)+i
-                faces.append((a,a+1,a+segments+2,a+segments+1))
-        faces += [tuple(range(segments,-1,-1)),tuple((len(profiles)-1)*(segments+1)+i for i in range(segments+1))]
-        return self.mesh(name,verts,faces,material,uv,subdivision=subdivision)
-
-    def curve(self,name,points,radius,material,cyclic=False):
-        data=bpy.data.curves.new('Aussie / '+name,'CURVE')
-        data.dimensions='3D';data.resolution_u=10
-        data.bevel_depth=radius*self.scale;data.bevel_resolution=3
-        spline=data.splines.new('BEZIER');spline.bezier_points.add(len(points)-1)
-        for point,co in zip(spline.bezier_points,points):
-            point.co=self.point(co);point.handle_left_type=point.handle_right_type='AUTO'
-        spline.use_cyclic_u=cyclic
-        data.materials.append(material)
-        obj=bpy.data.objects.new('Aussie | '+name,data)
-        self.collection.objects.link(obj);self.objects.append(obj)
-        return obj
-
-    def tuft(self,name,start,direction,length,width,material,bend=.16):
-        direction=Vector(direction).normalized()
-        side=direction.cross(Vector((0,0,1)))
-        if side.length < .15: side=direction.cross(Vector((0,1,0)))
-        side.normalize();up=side.cross(direction).normalized()
-        verts,uv=[],[]
-        shape=[(0,.35),(.22,.95),(.52,.72),(.78,.32),(1,.10)]
-        for j,(t,radius) in enumerate(shape):
-            center=Vector(start)+direction*(length*t)+up*(math.sin(t*math.pi)*length*bend)
-            for i in range(9):
-                a=TAU*i/8
-                q=center+side*(math.cos(a)*radius*width)+up*(math.sin(a)*radius*width*.65)
-                verts.append(tuple(q));uv.append((t,i/8))
-        faces=[]
-        for j in range(4):
-            for i in range(8):
-                a=j*9+i;faces.append((a,a+9,a+10,a+1))
-        faces.extend([tuple(range(9)),tuple(range(44,35,-1))])
-        return self.mesh(name,verts,faces,material,uv,subdivision=1)
-
-    def bed(self):
-        # The rim is an oval upholstered tube, with an irregular pillow bulge.
-        major,minor=1.16,.79
-        verts,uv=[],[]
-        rings,sides=128,20
-        for i in range(rings+1):
-            a=TAU*i/rings
-            for j in range(sides+1):
-                b=TAU*j/sides
-                width=.112*(1+.025*math.sin(a*5))
-                radial=math.cos(b)*width
-                verts.append(((major+radial)*math.cos(a),(minor+radial)*math.sin(a),.145+math.sin(b)*.113))
-                uv.append((i/rings,j/sides))
-        faces=[]
-        for i in range(rings):
-            for j in range(sides):
-                a=i*(sides+1)+j;faces.append((a,a+sides+1,a+sides+2,a+1))
-        self.mesh('plush oval bolster rim',verts,faces,self.sage,uv)
-        self.ellipsoid('soft oval bed base',(0,0,.075),(1.19,.82,.075),self.sage,segments=72,rings=20)
-        self.ellipsoid('recessed softly quilted cushion',(0,0,.125),(1.055,.68,.075),self.sage_light,segments=72,rings=28,warp=.008)
-        self.curve('outer rolled fabric piping',[(1.195*math.cos(TAU*i/96),.825*math.sin(TAU*i/96),.16) for i in range(96)],.006,self.seam,True)
-        self.curve('inner cushion seam',[(1.032*math.cos(TAU*i/96),.658*math.sin(TAU*i/96),.151) for i in range(96)],.003,self.seam,True)
-        # A single curve retains individually editable splines for every stitch.
-        data=bpy.data.curves.new('Aussie / even flax saddle stitches','CURVE')
-        data.dimensions='3D';data.bevel_depth=.0016*self.scale;data.bevel_resolution=2
-        for i in range(144):
-            a=TAU*i/144
-            spline=data.splines.new('POLY');spline.points.add(1)
-            for point,t in zip(spline.points,(a-.009,a+.009)):
-                co=self.point((1.182*math.cos(t),.812*math.sin(t),.207))
-                point.co=(*co,1)
-        data.materials.append(self.thread)
-        obj=bpy.data.objects.new('Aussie | tiny flax rim stitches',data)
-        self.collection.objects.link(obj);self.objects.append(obj)
-        # Four short quilting darts add a tailored rather than inflatable form.
-        for i,a in enumerate((.55,2.59,3.69,5.73)):
-            self.curve('cushion quilt dart %d'%i,[(r*math.cos(a),r*.63*math.sin(a),.158) for r in (.80,.88,.96)],.002,self.seam)
+            if i == 0:
+                side = tangent.cross(Vector((0,-1,0)))
+                if side.length < .01:
+                    side = Vector((1,0,0))
+            side = (side - tangent*side.dot(tangent)).normalized()
+            up = tangent.cross(side)
+            rings.append([Vector(p[:3])+float(p[3])*(side*cos(tau*j/n)+up*depth*sin(tau*j/n))
+                          for j in range(n)])
+        self.rings(name,rings,mat,head=head)
 
     def body(self):
-        self.sweep('curved resting torso',[
-            (-.84,.24,.32,.025,.035),(-.76,.24,.32,.17,.13),(-.59,.22,.34,.27,.22),
-            (-.34,.18,.34,.28,.205),(-.07,.13,.355,.28,.20),(.15,.04,.40,.25,.23),
-            (.33,-.06,.43,.22,.22),(.43,-.14,.47,.17,.21),(.48,-.20,.49,.065,.075)],self.merle,32,2)
-        # A tucked hock has a genuine elbow bend and a small white rear foot.
-        self.sweep('folded copper hind leg',[(-.62,.015,.32,.12,.105),(-.60,-.15,.285,.14,.085),
-                   (-.47,-.29,.24,.095,.055),(-.31,-.35,.225,.07,.045)],self.merle,20,2)
-        self.ellipsoid('copper hind hock marking',(-.43,-.273,.255),(.092,.067,.045),self.tan,segments=28,rings=18)
-        self.ellipsoid('tucked white hind paw',(-.29,-.35,.235),(.14,.12,.058),self.white,rotation=.16,segments=30,rings=18)
-        # The tail curls around the haunch and rests along the front of the bed.
-        self.sweep('curled fluffy tail',[
-            (-.68,.32,.37,.08,.08),(-.83,.27,.33,.10,.085),(-.96,.09,.27,.105,.075),
-            (-.96,-.14,.25,.105,.06),(-.81,-.33,.235,.095,.055),(-.65,-.38,.235,.055,.035)],self.merle,24,2)
-        self.sweep('white tail tip',[(-.68,-.375,.24,.07,.05),(-.54,-.39,.235,.10,.055),
-                   (-.42,-.37,.235,.065,.04),(-.34,-.33,.24,.004,.007)],self.white,20,2)
-        # Front legs taper into the long, articulated white paws.
-        for i,xx in enumerate((.20,.64)):
-            self.sweep('copper front foreleg %d'%i,[(xx,-.08,.43,.085,.12),(xx-.015,-.25,.32,.078,.075),
-                       (xx-.025,-.43,.255,.069,.052)],self.white,20,2)
-            self.sweep('white front stocking %d'%i,[(xx-.025,-.35,.285,.075,.060),(xx-.03,-.49,.245,.075,.055),
-                       (xx-.035,-.61,.225,.10,.05)],self.white,20,2)
-            self.ellipsoid('relaxed front paw %d'%i,(xx-.035,-.64,.225),(.115,.175,.065),self.white,segments=32,rings=20,warp=.012)
-            for j,dx in enumerate((-.058,0,.058)):
-                self.ellipsoid('front paw %d toe %d'%(i,j),(xx-.035+dx,-.761,.218),(.035,.065,.039),self.white,segments=20,rings=12)
-                self.ellipsoid('front paw %d nail %d'%(i,j),(xx-.035+dx,-.809,.212),(.012,.019,.011),self.lid,segments=16,rings=10)
-            for j,dx in enumerate((-.030,.030)):
-                self.curve('front paw %d toe crease %d'%(i,j),[(xx-.035+dx,-.70,.282),(xx-.035+dx,-.756,.255)],.0018,self.gray)
-        self.ellipsoid('full soft white chest',(.37,-.135,.455),(.258,.216,.255),self.white,rotation=-.18,segments=40,rings=28,warp=.035)
-        self.ellipsoid('white shoulder ruff',(.37,-.10,.47),(.22,.19,.15),self.white,rotation=.15,segments=40,rings=24,warp=.025)
-        rng=random.Random(510)
-        # Directional, overlapping tufts make the outline read as a double coat.
-        for i in range(25):
-            angle=TAU*i/25
-            start=(.37+.20*math.cos(angle),-.12+.16*math.sin(angle),.445+rng.uniform(-.035,.05))
-            direction=(math.cos(angle)*.48,math.sin(angle)*.42,-.8)
-            self.tuft('swept white chest lock %02d'%i,start,direction,rng.uniform(.085,.14),rng.uniform(.026,.036),self.white)
-        for i in range(29):
-            t=i/28
-            xx=-.77+t*1.00
-            yy=.21-.13*t
-            zz=.445+.15*t
-            self.tuft('back silver feathering %02d'%i,(xx,yy,zz),(-.7,rng.uniform(-.2,.2),.05),rng.uniform(.045,.075),rng.uniform(.018,.025),rng.choice((self.gray,self.gray,self.charcoal)),bend=.06)
-        for i in range(24):
-            t=i/23
-            xx=-.73+t*.91
-            self.tuft('long flank feathering %02d'%i,(xx,-.005-.11*t,.32),(-.48,-.35,-.6),rng.uniform(.055,.10),rng.uniform(.020,.029),rng.choice((self.gray,self.gray,self.charcoal)))
-        for i in range(13):
-            a=.30+i*.16
-            self.tuft('tail soft fringe %02d'%i,(-.84-.12*math.cos(a),.10-.38*math.sin(a),.26),(-.65,-.22,-.15),.08,.022,self.gray if i%3 else self.lightgray)
+        # High, round haunch, shallow waist, then ribcage rising into a
+        # forward-turning white collar. The change of direction opens the curl.
+        self.loft('haunch, saddle and rising ruff', [
+            (-.912,.193,.359,.012,.014,-.18),(-.863,.203,.360,.154,.133,-.17),
+            (-.749,.224,.368,.261,.213,-.14),(-.570,.235,.375,.327,.249,-.03),
+            (-.375,.215,.365,.323,.224,.13),(-.172,.173,.365,.314,.222,.23),
+            (.011,.142,.379,.319,.244,.28),(.169,.096,.406,.326,.278,.37),
+            (.282,.041,.433,.313,.312,.58),(.354,-.049,.468,.283,.308,.84),
+            (.401,-.139,.513,.235,.246,1.05),(.427,-.212,.527,.158,.160,1.17),
+            (.438,-.239,.532,.025,.028,1.20)
+        ], self.coat, n=48, steps=4, band=(.57,.41))
 
-    def ear(self,side):
-        s=side
-        outline=[(.115,-.315,.825),(.205,-.287,.867),(.292,-.312,.856),(.321,-.366,.802),
-                 (.305,-.432,.716),(.253,-.478,.651),(.203,-.456,.681),(.164,-.399,.755)]
-        outline=[(x*s+.45,y,z) for x,y,z in outline]
-        middle=(.45+.241*s,-.397,.773)
-        verts=[middle]+outline
-        faces=[(0,i+1,(i+1)%len(outline)+1) for i in range(len(outline))]
-        uv=[(.5,.5)]+[(.5+(p[0]-.45)*1.5,(p[2]-.61)*3) for p in outline]
-        obj=self.mesh(('left' if s<0 else 'right')+' softly folded triangular ear',verts,faces,self.merle,uv,subdivision=2)
-        solid=obj.modifiers.new('soft ear thickness','SOLIDIFY');solid.thickness=.018*self.scale
-        center=Vector(middle)
-        inner=[tuple(center+(Vector(p)-center)*.62+Vector((0,-.012,0))) for p in verts]
-        self.mesh(('left' if s<0 else 'right')+' velvet inner ear',inner,faces,self.charcoal,uv,subdivision=2)
-        self.tuft(('left' if s<0 else 'right')+' fine ear feather',(.45+.25*s,-.425,.735),(s*.2,-.15,-1),.13,.022,self.lightgray)
+        self.loft('folded thigh and hock', [
+            (-.621,.225,.373,.083,.091,1.84),(-.59,.113,.359,.191,.204,1.58),
+            (-.582,-.065,.316,.205,.169,1.30),(-.530,-.188,.263,.156,.131,.94),
+            (-.428,-.263,.231,.100,.085,.34),(-.341,-.274,.222,.084,.066,.14),
+            (-.266,-.254,.221,.052,.044,-.14)
+        ], self.slate)
+        self.loft('rear sock', [
+            (-.398,-.267,.235,.067,.055,.19),(-.336,-.266,.224,.087,.077,.01),
+            (-.284,-.258,.217,.078,.060,-.14),(-.227,-.245,.209,.048,.042,-.15)
+        ], self.tan, n=20, steps=3)
+        self.loft('tucked back foot', [
+            (-.308,-.249,.207,.055,.051,-.04),(-.24,-.247,.214,.085,.070,-.05),
+            (-.158,-.245,.219,.101,.072,-.02),(-.086,-.239,.209,.078,.055,-.11),
+            (-.048,-.237,.208,.015,.015,-.14)
+        ], self.ivory, n=24, steps=3)
+        self.loft('brush curling round the haunch', [
+            (-.658,.304,.389,.080,.085,3.40),(-.816,.318,.373,.112,.107,3.02),
+            (-.938,.232,.327,.125,.122,2.35),(-.983,.045,.295,.131,.135,1.61),
+            (-.948,-.166,.281,.145,.123,1.12),(-.816,-.348,.266,.144,.102,.70),
+            (-.619,-.449,.247,.130,.096,.22),(-.437,-.476,.231,.108,.078,.07),
+            (-.313,-.495,.213,.063,.053,.29),(-.236,-.531,.206,.032,.027,.46),(-.203,-.534,.214,.006,.006,.28)
+        ],self.coat,n=32,steps=4,band=(.479,.063))
+
+        # Shoulder, elbow, carpus and digits are one continuous loft on each
+        # side. The nearer foot is set back and turned out a little.
+        for sign, x, depth in ((-1,.21,1),(1,.654,.93)):
+            name = 'near' if sign == 1 else 'far'
+            sections = [
+                (.148,.369,.040,.082),(.062,.373,.116,.165),(-.043,.359,.141,.203),
+                (-.146,.311,.121,.161),(-.240,.272,.103,.114),(-.361,.242,.090,.085),
+                (-.470,.232,.081,.079),(-.534,.228,.097,.080),(-.601,.231,.122,.093),
+                (-.677,.229,.125,.081),(-.726,.222,.113,.064),(-.748,.22,.086,.042),
+                (-.758,.22,.011,.008)]
+            profiles = []
+            for i, (y,z,w,h) in enumerate(sections):
+                delta = (-.085,-.053,-.029,-.010,0,-.002,-.005,-.001,.003,.011,.016,.021,.022)[i]
+                profiles.append((x+sign*delta, y*depth, z, w,h,pi/2-sign*.066))
+            self.loft(name+' foreleg and four-toed paw',profiles,self.ivory,n=48,steps=4,feet=True)
+            # A copper elbow patch rolls under the white bib on each side.
+            self.lock(name+' copper elbow', [
+                (x+sign*.05,.018,.433),(x+sign*.108,-.060,.364),
+                (x+sign*.094,-.174,.31),(x+sign*.084,-.26,.253)],
+                [.038,.071,.050,.006],self.tan,depth=.75)
+
+        # Long overlapping cheek and chest feathers, in small groups. Their
+        # tapered tips break the outside contour only where the coat is long.
+        for side in (-1,1):
+            for i in range(5):
+                y = .098 - i*.062
+                x = (.320 if side > 0 else .385) + side*(.205+.008*i)
+                self.lock('ruff feather %d %d'%(side,i), [
+                    (x,y,.631-i*.018), (x+side*.074,y+.007,.564-i*.023),
+                    (x+side*.124,y+.036,.492-i*.028),
+                    (x+side*.135-.037,y+.128,.406-i*.032)],
+                    [.020,.055,.047,.002],self.ivory,depth=1.32)
+        # Plume and flank locks follow the bend of the tail and haunch.
+        for i in range(3):
+            x = -.688 + i*.111
+            y = -.423 - i*.038
+            self.lock('swept plume %d'%i, [
+                (x,y,.239), (x+.092,y-.009,.281),
+                (x+.175,y-.047,.257), (x+.255,y-.078,.211)],
+                [.019,.042,.031,.003],self.ivory if i > 0 else self.slate,depth=1.15)
+        for i in range(3):
+            y = -.067 - .072*i
+            self.lock('hind breeches %d'%i, [
+                (-.602,y+.116,.395),(-.715,y+.084,.391-i*.036),
+                (-.755,y+.019,.365-i*.028),(-.726,y-.080,.288-i*.019)],
+                [.018,.052,.036,.003], self.slate,depth=1.03)
+
+    def ears(self):
+        # Wide folded triangles with a rounded crest, one slightly perkier.
+        for side in (-1,1):
+            rings = []
+            for x,y,z,w,r in _smooth([
+                (.312,-.173,-.011,.010,.011),(.325,-.175,.011,.039,.023),
+                (.328,-.163,.068,.066,.043),(.314,-.137,.139,.100,.068),
+                (.259,-.090,.210,.125,.093),(.221,-.045,.254,.102,.083),
+                (.203,-.025,.284,.058,.049),(.192,-.019,.292,.013,.012)
+            ],4):
+                ring = []
+                for i in range(32):
+                    a = tau*i/32*side
+                    xx = x + w*cos(a)
+                    yy = y + r*sin(a) - .19*w*cos(a)
+                    zz = z + .016*side*(z+.02)/.31 - .14*w*cos(a)
+                    ring.append((side*xx,yy,zz))
+                rings.append(ring)
+            self.rings('folded ear %d'%side,rings,self.ink,head=True)
+            self.lock('ear fringe %d'%side, [
+                (side*.345,-.125,.135),(side*.384,-.142,.102),
+                (side*.389,-.151,.052),(side*.37,-.151,.005)],
+                [.018,.022,.014,.002],self.ink,head=True,depth=.94)
 
     def head(self):
-        self.offset=Vector((0,0,-.105))
-        self.ellipsoid('sculpted broad Aussie head',(.45,-.375,.667),(.238,.222,.233),self.merle,segments=48,rings=32,warp=.027)
-        self.ear(-1);self.ear(1)
-        # Tan cheek masks sit beneath the eyes and blend into the white ruff.
-        for side in (-1,1):
-            self.ellipsoid(('left' if side<0 else 'right')+' copper cheek',(.45+side*.163,-.505,.625),(.067,.047,.069),self.tan,rotation=-side*.22,segments=32,rings=20,warp=.018)
-            self.tuft(('left' if side<0 else 'right')+' soft white cheek feather',(.45+side*.20,-.44,.61),(side*.35,.08,-.8),.085,.026,self.white)
-        # White blaze follows the curved forehead instead of floating as a stripe.
-        profile=[(.858,.027),(.831,.054),(.793,.062),(.751,.052),(.708,.041),(.666,.050),(.621,.078)]
-        verts=[]
-        for zz,width in profile:
-            for i in range(9):
-                xx=(i/8*2-1)*width
-                normalized=min(.985,(xx/.238)**2+((zz-.667)/.233)**2)
-                yy=-.375-.222*math.sqrt(max(.01,1-normalized))-.011
-                verts.append((.45+xx,yy,zz))
-        faces=[]
-        for j in range(len(profile)-1):
-            for i in range(8):
-                a=j*9+i;faces.append((a,a+9,a+10,a+1))
-        self.mesh('broad tapered white forehead blaze',verts,faces,self.white,subdivision=1)
-        # Paired whisker pads, tapered nasal bridge, and a small lower jaw.
-        self.ellipsoid('white nasal bridge',(.45,-.563,.61),(.103,.151,.109),self.white,segments=40,rings=24)
-        for side in (-1,1):
-            self.ellipsoid(('left' if side<0 else 'right')+' white whisker pad',(.45+side*.058,-.619,.567),(.080,.098,.064),self.white,rotation=-side*.1,segments=36,rings=24,warp=.015)
-        self.ellipsoid('resting lower white jaw',(.45,-.602,.515),(.117,.114,.038),self.white,segments=36,rings=20)
-        self.ellipsoid('rounded triangular velvet nose',(.45,-.710,.605),(.063,.039,.042),self.nose,segments=40,rings=24,warp=.04)
-        for side in (-1,1):
-            self.ellipsoid(('left' if side<0 else 'right')+' nostril',(.45+side*.035,-.743,.609),(.014,.006,.010),self.black,rotation=side*.18,segments=24,rings=16)
-        self.curve('nose center crease',[(.45,-.754,.617),(.45,-.751,.590)],.0018,self.lid)
-        self.curve('short philtrum',[(.45,-.715,.565),(.45,-.719,.547)],.002,self.lid)
-        for side in (-1,1):
-            self.curve(('left' if side<0 else 'right')+' quiet mouth line',[(.45,-.719,.547),(.45+side*.063,-.697,.537),(.45+side*.115,-.651,.547)],.0025,self.lid)
-            for j in range(3):
-                self.ellipsoid('muzzle whisker follicle %d-%d'%(side,j),(.45+side*(.048+j*.023),-.710+j*.012,.569-j*.006),(.0028,.002,.0028),self.lid,segments=12,rings=8)
-        # Dark almond sockets and differently colored irises match the reference.
-        for i,side in enumerate((-1,1)):
-            xx=.45+side*.123
-            self.ellipsoid(('left' if side<0 else 'right')+' almond eye socket',(xx,-.541,.700),(.054,.027,.036),self.lid,rotation=side*.10,segments=36,rings=24)
-            self.ellipsoid(('left' if side<0 else 'right')+' iris',(xx,-.567,.701),(.026,.0068,.026),self.amber if side<0 else self.blue,segments=36,rings=24)
-            self.ellipsoid(('left' if side<0 else 'right')+' pupil',(xx,-.574,.701),(.012,.003,.020),self.black,segments=30,rings=20)
-            self.ellipsoid(('left' if side<0 else 'right')+' bright eye catchlight',(xx-.009,-.578,.711),(.006,.002,.006),self.glint,segments=16,rings=10)
-            self.ellipsoid(('left' if side<0 else 'right')+' soft eye catchlight',(xx+.007,-.578,.693),(.0025,.001,.0025),self.glint,segments=12,rings=8)
-            self.curve(('left' if side<0 else 'right')+' upper eyelid',[(xx-.055,-.551,.698),(xx-.029,-.568,.731),(xx+.023,-.566,.734),(xx+.055,-.550,.705)],.004,self.charcoal)
-            self.ellipsoid(('left' if side<0 else 'right')+' copper eyebrow',(xx,-.515,.749),(.045,.017,.018),self.tan,rotation=side*.11,segments=30,rings=18)
-        rng=random.Random(932)
-        for side in (-1,1):
-            for i in range(9):
-                self.tuft('soft white cheek ruff %d-%d'%(side,i),(.45+side*(.14+i*.006),-.41+rng.uniform(-.025,.04),.585-i*.013),
-                          (side*.45,.08,-.68),rng.uniform(.09,.16),rng.uniform(.018,.026),self.white)
-            for i in range(5):
-                self.tuft('silver temple lock %d-%d'%(side,i),(.45+side*.19,-.355+i*.013,.777-i*.012),(side*.55,.20,.18),.074,.017,self.gray if i%2 else self.charcoal)
-        for i in range(9):
-            xx=.45+(i-4)*.022
-            self.tuft('crown swept fur %02d'%i,(xx,-.315,.872-abs(i-4)*.009),(.10,.55,.13),.07,.015,self.white if abs(i-4)<2 else self.gray)
-        self.offset=Vector((0,0,0))
+        # Cross sections of the jaw, wide cheeks, brow, dome and crown.
+        sections = list(_smooth([
+            (-.273,.024,-.057,.035),(-.243,.137,-.055,.133),
+            (-.182,.222,-.040,.185),(-.107,.283,-.016,.224),
+            (-.029,.293,.004,.245),(.051,.282,.009,.257),
+            (.140,.254,.018,.236),(.207,.212,.023,.200),
+            (.25,.150,.028,.147),(.274,.081,.038,.079),(.283,.008,.042,.011)
+        ],4))
+        rings = []
+        for z,w,y,r in sections:
+            ring = []
+            for i in range(64):
+                a = tau*i/64-pi
+                socket = exp(-((abs(a)-.521)/.239)**2 - ((z-.037)/.076)**2)
+                ring.append((w*sin(a), y-r*cos(a)+.012*socket,z))
+            rings.append(ring)
+        self.rings('sculpted face and blaze',rings,self.coat,
+                   lambda j,u: (u,.02+.425*(sections[j][0]+.273)/.556),head=True)
+        self.ears()
+        for s in (-1,1):
+            for i in range(3):
+                self.lock('whiskered cheek %d %d'%(s,i),[
+                    (s*(.208-i*.011),-.031,-.046-i*.041),
+                    (s*(.261-i*.013),-.042,-.094-i*.041),
+                    (s*(.303-i*.017),-.028,-.136-i*.043),
+                    (s*(.336-i*.022),.009,-.153-i*.052)],
+                    [.020,.051,.029,.002],self.ivory if i else self.slate,head=True,depth=1.55)
+
+        # A single tapered bridge descends from the stop into the whisker
+        # pads. The jaw and dark lip sit behind them, visible in profile.
+        rings = []
+        for y,z,w,r in _smooth([
+            (-.162,-.076,.119,.121),(-.214,-.075,.144,.114),
+            (-.26,-.077,.126,.098),(-.326,-.084,.114,.084),
+            (-.382,-.087,.100,.076),(-.409,-.085,.072,.051),
+            (-.422,-.086,.031,.032)
+        ],4):
+            rings.append([(w*cos(tau*i/32),y,z+r*sin(tau*i/32)) for i in range(32)])
+        self.rings('tapered ivory muzzle',rings,self.ivory,head=True)
+        self.oval('chin',(0,-.304,-.181),(.123,.101,.051),self.ivory,n=28)
+        self.oval('smiling lip',(0,-.32,-.153),(.139,.095,.042),self.eye,n=28)
+        for s in (-1,1):
+            self.oval('whisker pad %d'%s,(s*.057,-.33,-.113),(.098,.1,.071),
+                      self.ivory,tilt=(0,-s*.085,s*.11),n=28,m=14)
+            self.lock('smile %d'%s,[(0,-.418,-.157),(s*.061,-.403,-.175),
+                       (s*.124,-.353,-.164),(s*.149,-.29,-.126)],
+                      [.005,.009,.007,.002],self.eye,head=True,depth=1)
+        nose = []
+        for z,w,y,r in _smooth([(-.123,.012,-.428,.018),(-.104,.057,-.431,.038),
+                                 (-.065,.092,-.421,.057),(-.029,.088,-.412,.048),
+                                 (-.013,.055,-.409,.026),(-.011,.011,-.406,.011)],3):
+            nose.append([(w*cos(tau*i/28),y+r*sin(tau*i/28),z) for i in range(28)])
+        self.rings('soft triangular nose',nose,self.nose,head=True)
+        for s in (-1,1):
+            self.oval('nostril %d'%s,(s*.051,-.465,-.062),(.020,.009,.012),
+                      self.eye,tilt=(0,s*.3,s*.5),n=14,m=8)
+        self.lock('philtrum',[(0,-.445,-.09),(0,-.423,-.125),(0,-.416,-.167)],
+                  [.007,.005,.004],self.eye,head=True,depth=1)
+
+        for s in (-1,1):
+            # The lenses nest in the orbital depressions. Keep the warm and
+            # cool irises legible behind large pupils with one catchlight.
+            eye = Vector((s*.132,-.193,.033))
+            turn = Euler((-.11,0,s*.409),'XYZ')
+            def lens(name, p, scale, mat, n=24, m=12):
+                self.oval(name+' %d'%s,eye+turn.to_matrix() @ Vector(p),scale,mat,turn,n,m)
+            lens('dark almond socket',(0,0,0),(.074,.041,.056),self.eye)
+            lens('iris',(-s*.003,-.031,.001),(.046,.013,.042),self.amber if s<0 else self.blue)
+            lens('pupil',(-s*.006,-.039,.005),(.034,.009,.035),self.eye)
+            lens('reflected sky',(-.016,-.046,.021),(.012,.004,.012),self.glint,16,8)
+            self.lock('upper eyelid %d'%s,[eye+turn.to_matrix() @ Vector((s*x,y,z))
+                      for x,y,z in [(-.069,-.011,.005),(-.033,-.03,.044),(.019,-.029,.048),(.083,-.004,.012)]],
+                      [.004,.014,.014,.002],self.ink,head=True,depth=1)
 
 
-def add_resting_aussie(center=(4.9,-1.3,.34),scale=1,collection=None):
-    """Add the bed and resting Aussie. ``center`` is the floor at bed center.
-
-    At scale 1 the bed is 1.91 × 1.37 units (2.26 × 1.61 at scale 1.18).
-    The dog looks toward Blender -Y. An optional collection receives all parts.
-    All
-    returned objects retain descriptive names and editable source geometry.
-    """
-    dog=_Dog(center,scale,collection)
-    dog.bed()
+def add_resting_aussie(center=(4.5,-1.3,.29), scale=1.18, collection=None):
+    """Place the shepherd at floor level in the hardware area of the workshop."""
+    if collection is None:
+        collection = bpy.data.collections.new('06b · resting Australian shepherd and soft bed')
+        bpy.context.scene.collection.children.link(collection)
+    dog = _Dog(center, scale, collection)
+    dog_bed.add_bed(dog)
     dog.body()
     dog.head()
     return dog.objects

@@ -460,7 +460,7 @@ beam('digital desk chair · cross stretcher',(cx-.25,cy,.48),(cx+.25,cy,.48),.02
 
 collection('06b · resting Australian shepherd and soft bed')
 import dog_assets
-dog_assets.add_resting_aussie(center=(4.5,-1.3,.30),scale=1.18,collection=COL)
+dog_assets.add_resting_aussie(center=(4.5,-1.3,.29),scale=1.18,collection=COL)
 
 # 07 SMALL CRAFT OBJECTS + BOOKS + SHELVES.
 collection('07 · tools, books and handmade objects')

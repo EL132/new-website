@@ -42,6 +42,14 @@ After making manual Blender edits, export glTF 2.0 as a binary `.glb` over the w
 /Applications/Blender.app/Contents/MacOS/Blender --background --python design/makers-workshop/build_scene.py
 ```
 
+### Resting shepherd and bed
+
+Collection `06b` contains the dog and the stitched sage cushion. Keep that prefix so opening the sewing workspace leaves the dog visible. The bed sits on the oak boards at Blender Z = 0.29. Its footprint falls inside the hardware area, whose click target also covers the dog.
+
+`dog_assets.py` shapes the curled body, folded ears, face and limbs. Its 512 × 512 packed texture contains the saddle, tail and face markings. Edit the pressure points in `dog_bed.py` when changing the pose. The body and limbs use `dog_bed.surface(x, y)` to follow the same triangles that form the cushion. Keep the two forepaw hollows aligned with the feet.
+
+Check the overview and a low side view before export. In the browser, compare the default camera and about 1.6× zoom at 1280 × 720 and 390 × 844. The front toes should remain above the bolster, with no visible gaps under the paws. Check the hardware marker, click the dog and return with Escape to verify camera restoration. The rebuilt dog and bed use 56,416 triangles across 14 material groups. Compare these counts separately from the development canvas counters, which include multiple render passes.
+
 ## Parked interaction idea
 
 Revisit the hidden-book easter egg: hovering over a book that has no project highlight should produce a small animation. This is recorded in the Blender scene notes too; it has not been implemented.
